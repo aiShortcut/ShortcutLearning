@@ -221,7 +221,7 @@
       <div class="footer-grid">
         <div class="footer-col footer-brand">
           <a class="brand" href="/"><span class="logo">⚡</span>ShortcutLearning</a>
-          <p style="margin-top:12px;max-width:280px">成为 AI 时代个人成长、组织升级与商业创新的实践社区。</p>
+          <p style="margin-top:12px;max-width:280px">成为 AI 生产力落地的实践社区，一个开放、共创的分布式 AI 知识社区。</p>
           <span class="ft-pill">职场提效 · 商业实战 · AI资产配置</span>
         </div>
         <div class="footer-col">
