@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>学习 · ShortcutLearning</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="/assets/app.css?v=20261227g">
-<script src="/assets/app.js?v=20261227g"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261227t">
+<script src="/assets/app.js?v=20261227t"></script>
 </head>
 <body>
 <div id="site-header"></div>
@@ -42,6 +42,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   function saveProgress(chapterId, fields) {
     return SL.api('/api/learn/progress', { method: 'POST', body: Object.assign({ chapter_id: chapterId }, fields) }).catch(() => {});
   }
+
+  /* 释放当前视频：暂停、清空 src 并 load()，让浏览器立刻关闭该视频占用的连接/停止继续拉流 */
+  function releaseVideo() {
+    if (!currentVideo) return;
+    try { currentVideo.pause(); currentVideo.removeAttribute('src'); currentVideo.load(); } catch (e) {}
+    currentVideo = null;
+  }
+  window.addEventListener('pagehide', releaseVideo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && currentVideo) { try { currentVideo.pause(); } catch (e) {} } });
 
   function renderChapters() {
     chBox.innerHTML = data.chapters.map((ch, i) => `
@@ -85,6 +94,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function openChapter(i, startAt = 0, autoplay = true) {
+    releaseVideo();
     activeIdx = i; renderChapters();
     const ch = data.chapters[i];
     if (!ch) return;
@@ -110,7 +120,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { p = await SL.api(`/api/learn/chapters/${ch.id}/play`); }
     catch (e) { stage.innerHTML = `<div class="empty card pad"><h3>暂时无法播放</h3><p class="muted">${SL.esc(e.message)}</p></div>`; return; }
     const trial = p.mode === 'trial' && p.trial_end != null;
-    stage.innerHTML = `<div class="video-wrap"><video id="video" controls playsinline preload="metadata" src="${p.url}"></video>
+    /* 点击播放后才给 video 赋 src：打开学习页不再后台自动拉视频流，不占同域连接和磁盘 */
+    stage.innerHTML = `<div class="video-wrap"><video id="video" controls playsinline preload="none" data-src="${p.url}"></video>
+      <div class="video-play" id="video-play"><div class="vp-btn">▶</div><div class="vp-txt">${startAt > 0 ? '继续播放' : '点击播放'}</div>${trial ? `<div class="vp-sub">可试看前 ${SL.fmtDur(p.trial_end)}</div>` : (startAt > 0 ? `<div class="vp-sub">上次看到 ${SL.fmtDur(startAt)}</div>` : '')}</div>
       <div class="video-overlay hidden" id="trial-overlay"><div style="font-size:36px">⏸️</div><div class="big">试看结束</div>
         <div class="muted">本章试看时长 ${SL.fmtDur(p.trial_end)}，购买课程后可观看完整视频</div>
         <button class="btn btn-pink" id="ov-buy">立即购买解锁</button></div></div>
@@ -120,7 +132,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       </div>
       <div class="notice warn hidden" id="video-tip" style="margin-top:12px">视频无法解码：请确认上传的是 H.264 编码的 MP4 文件（演示数据里的占位视频不含真实画面，仅用于联调）。</div>`;
     const v = document.getElementById('video');
+    const playMask = document.getElementById('video-play');
     currentVideo = v; lastSaved = 0;
+    const startPlayback = () => {
+      if (!v.getAttribute('src')) { v.src = v.dataset.src; v.load(); }
+      if (playMask) playMask.classList.add('hidden');
+      v.play().catch(() => {});
+    };
+    if (playMask) playMask.onclick = startPlayback;
+    v.addEventListener('playing', () => { if (playMask) playMask.classList.add('hidden'); });
     const overlay = document.getElementById('trial-overlay');
     const showOverlay = () => { overlay.classList.remove('hidden'); };
     const videoTip = document.getElementById('video-tip');
@@ -152,8 +172,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const at = v.currentTime || 0;
       try { const p2 = await SL.api(`/api/learn/chapters/${ch.id}/play`); v.src = p2.url; v.load(); v.currentTime = Math.max(0, at - 1); v.play().catch(() => {}); } catch (e) {}
     });
-    if (autoplay && startAt > 0) setTimeout(() => { v.play().catch(() => {}); }, 300);
-    if (trial && startAt >= p.trial_end) { v.addEventListener('loadedmetadata', () => { v.currentTime = 0; showOverlay(); }, { once: true }); }
+    if (trial && startAt >= p.trial_end) {
+      // 上次已试看到试看末尾：直接展示「试看结束」，完全不加载视频
+      if (playMask) playMask.classList.add('hidden');
+      showOverlay();
+      return;
+    }
+    /* 任何情况下都不自动起播（也不自动拉流）：由用户点击播放遮罩后才赋 src，loadedmetadata 里从上次进度续播 */
   }
 
   chBox.onclick = (e) => { const item = e.target.closest('[data-i]'); if (item) openChapter(Number(item.dataset.i)); };

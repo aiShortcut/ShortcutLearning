@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/media")
 
 IMAGE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{4,64}\.(png|jpg|jpeg|webp|gif)$")
 MIME = {**md.IMAGE_MIME, **md.FILE_MIME}
+TRIAL_MAX_BYTES = 128 * 1024 * 1024
 
 
 @router.get("/image/{name}")
@@ -58,7 +59,8 @@ def get_video(chapter_id: int, request: Request, t: str = "", db: DbSession = De
             te = float(trial_end_s or 0)
             if te < dur:
                 mdat_len = max(1, meta["mdat_end"] - meta["mdat_start"])
-                allowed = int(mdat_len * (te / dur) * 1.03) + 1024
+                # 试看字节上限：按时长比例折算（+3% 余量），并封顶 128MB，防止高码率长视频的试看把磁盘/带宽打满
+                allowed = min(int(mdat_len * (te / dur) * 1.03) + 1024, TRIAL_MAX_BYTES)
                 max_byte = meta["mdat_start"] + allowed
                 allow_box = (meta["moov_start"], meta["moov_end"])
     return md.range_response(

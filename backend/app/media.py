@@ -135,7 +135,7 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     return start, min(end, size - 1)
 
 
-def _file_iter(path: Path, start: int, end: int, chunk: int = 256 * 1024) -> Iterator[bytes]:
+def _file_iter(path: Path, start: int, end: int, chunk: int = 1024 * 1024) -> Iterator[bytes]:
     with open(path, "rb") as f:
         f.seek(start)
         remaining = end - start + 1

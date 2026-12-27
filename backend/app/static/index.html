@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ShortcutLearning · 学快捷键 · 玩 Agent 技能包</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="/assets/app.css?v=20261227g">
-<script src="/assets/app.js?v=20261227g"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261227t">
+<script src="/assets/app.js?v=20261227t"></script>
 </head>
 <body>
 <div id="site-header"></div>
@@ -63,6 +63,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const grids = { s: document.getElementById('skills-grid'), c: document.getElementById('courses-grid'), r: document.getElementById('resources-grid') };
   grids.s.innerHTML = SL.skeletonGrid(4); grids.c.innerHTML = SL.skeletonGrid(4); grids.r.innerHTML = SL.skeletonGrid(4);
+  const pMe = SL.loadMe(); // 与 header 共享在途请求，不额外多打一次 /api/auth/me
   SL.api('/api/stats').then((s) => {
     document.getElementById('st-courses').textContent = s.courses;
     document.getElementById('st-skills').textContent = s.skills;
@@ -78,8 +79,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   grids.c.innerHTML = courses.items.length ? courses.items.map(SL.courseCard).join('') : '<div class="empty card">还没有课程，敬请期待</div>';
   grids.r.innerHTML = resources.items.length ? resources.items.map(SL.resourceCard).join('') : '<div class="empty card">还没有资源，敬请期待</div>';
 
-  // 签到卡片
-  const u = await SL.loadMe();
+  // 签到卡片（用户信息已在页面开头并行发起，这里直接取结果）
+  const u = await pMe;
   const card = document.getElementById('checkin-card');
   const site = SL.site || {};
   if (u) {

@@ -101,11 +101,18 @@
   });
 
   SL.loadMe = async function () {
-    try {
-      const data = await SL.api('/api/auth/me');
-      SL.user = data.user; SL.site = data.site; SL.checkin = data.checkin;
-    } catch (e) { SL.user = null; SL.site = null; }
-    return SL.user;
+    /* 同一次页面加载里 header / 页面脚本可能同时要用户信息，共享同一个在途请求，避免重复打 /api/auth/me；
+       请求结束即清空，不缓存结果（签到后 mountHeader 仍会拿到最新豆数）。 */
+    if (SL._meInflight) return SL._meInflight;
+    SL._meInflight = (async () => {
+      try {
+        const data = await SL.api('/api/auth/me');
+        SL.user = data.user; SL.site = data.site; SL.checkin = data.checkin;
+      } catch (e) { SL.user = null; SL.site = null; }
+      finally { SL._meInflight = null; }
+      return SL.user;
+    })();
+    return SL._meInflight;
   };
 
   SL.activeNav = function () {
@@ -209,8 +216,41 @@
     const el = document.getElementById('site-footer');
     if (!el) return;
     el.className = 'site-footer';
-    el.innerHTML = `<div class="inner"><div>© ${new Date().getFullYear()} ${SL.esc((SL.site && SL.site.name) || 'ShortcutLearning')} · 学快捷键 · 玩 Agent 技能包　<a href="/about" style="text-decoration:underline">关于</a> · <a href="/blog" style="text-decoration:underline">博客</a> · <a href="/projects" style="text-decoration:underline">生态项目</a>　·　Powered by <a class="footer-power" href="https://kuaijiejian.xyz" target="_blank" rel="noopener noreferrer">AI快捷键</a></div>
-      <span class="footer-copyright" style="display:none" aria-hidden="true">版权声明：本页脚标识禁止删除或修改。</span></div>`;
+    const year = new Date().getFullYear();
+    el.innerHTML = `<div class="inner">
+      <div class="footer-grid">
+        <div class="footer-col footer-brand">
+          <a class="brand" href="/"><span class="logo">⚡</span>ShortcutLearning</a>
+          <p style="margin-top:12px;max-width:280px">成为 AI 时代个人成长、组织升级与商业创新的实践社区。</p>
+          <span class="ft-pill">职场提效 · 商业实战 · AI资产配置</span>
+        </div>
+        <div class="footer-col">
+          <h5>学习</h5>
+          <a href="/courses">AI 课程</a>
+          <a href="/skills">Skills 技能包</a>
+          <a href="/resources">资源库</a>
+          <a href="https://aimap.link/" target="_blank" rel="noopener noreferrer">AI 地图 ↗</a>
+        </div>
+        <div class="footer-col">
+          <h5>共建</h5>
+          <a href="/projects">生态项目</a>
+          <a href="/blog">最新博客</a>
+          <a href="/me">个人中心</a>
+          <a href="/about">关于 AI快捷键</a>
+        </div>
+        <div class="footer-col">
+          <h5>社区主张</h5>
+          <p>真实 · 诚实 · 主动</p>
+          <p>长期主义 · 共生</p>
+          <p>像种树一样自然生长</p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© ${year} ShortcutLearning · 探索 AI 生产力最佳实践，帮助个人和组织提升效率、重构业务、把握 AI 时代的长期机会</span>
+        <span>Powered by <a class="footer-power" href="https://kuaijiejian.xyz" target="_blank" rel="noopener noreferrer">AI快捷键</a></span>
+      </div>
+      <span class="footer-copyright" style="display:none" aria-hidden="true">版权声明：本页脚标识禁止删除或修改。</span>
+    </div>`;
   };
 
   SL.logout = async function () {
