@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课程 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:26px">
+  <div class="section-head"><h2>全部课程</h2><span class="muted small" id="total"></span></div>
+  <div class="search-bar">
+    <div class="chips" id="type-tabs">
+      <button class="chip active" data-type="">全部</button>
+      <button class="chip" data-type="video">🎬 视频课</button>
+      <button class="chip" data-type="article">📖 图文课</button>
+    </div>
+    <input class="input" id="q" placeholder="搜索课程标题 / 简介" style="max-width:260px">
+  </div>
+  <div id="grid" class="grid grid-4"></div>
+  <div class="center" style="margin-top:22px"><button class="btn" id="more">加载更多</button></div>
+</div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  let type = '', q = '', page = 1, items = [], total = 0, loading = false;
+  const grid = document.getElementById('grid'), moreBtn = document.getElementById('more');
+  async function load(reset) {
+    if (loading) return; loading = true;
+    if (reset) { page = 1; items = []; grid.innerHTML = SL.skeletonGrid(8); }
+    try {
+      const params = new URLSearchParams({ page, page_size: 12, type, q });
+      const data = await SL.api('/api/courses?' + params);
+      items = reset ? data.items : items.concat(data.items); total = data.total;
+      document.getElementById('total').textContent = `共 ${total} 门`;
+      grid.innerHTML = items.length ? items.map(SL.courseCard).join('') : '<div class="empty card" style="grid-column:1/-1">没有找到课程</div>';
+      moreBtn.classList.toggle('hidden', items.length >= total);
+    } catch (e) { grid.innerHTML = `<div class="empty card" style="grid-column:1/-1">${SL.esc(e.message)}</div>`; }
+    loading = false;
+  }
+  document.getElementById('type-tabs').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#type-tabs .chip').forEach((x) => x.classList.remove('active')); b.classList.add('active');
+    type = b.dataset.type; load(true);
+  };
+  let timer; document.getElementById('q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { q = e.target.value.trim(); load(true); }, 300); };
+  moreBtn.onclick = () => { page += 1; load(false); };
+  load(true);
+});
+</script>
+</body>
+</html>

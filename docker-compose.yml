@@ -1,0 +1,39 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: shortcut-learning-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root-change-me
+      MYSQL_DATABASE: shortcut_learning
+      MYSQL_USER: sl
+      MYSQL_PASSWORD: sl
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --skip-log-bin
+    ports:
+      # 宿主端口 3308（避开 ShortcutSSO 的 3307）；容器内仍是 3306
+      - "127.0.0.1:3308:3306"
+    volumes:
+      # 命名卷：数据落 Linux 侧，避开 Windows 目录挂载写入不落盘问题
+      - shortcut-learning-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -usl -psl --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    container_name: shortcut-learning-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - shortcut-learning-redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+
+volumes:
+  shortcut-learning-mysql-data:
+  shortcut-learning-redis-data:

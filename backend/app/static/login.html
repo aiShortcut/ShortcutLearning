@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:56px;max-width:480px">
+  <div class="card pad center" style="padding:36px 30px">
+    <div class="s-icon" style="margin:0 auto 14px;width:64px;height:64px;font-size:30px;background:var(--yellow-soft)">⚡</div>
+    <h2 style="margin:0 0 6px">登录 ShortcutLearning</h2>
+    <p class="muted" style="margin-top:0">使用 <b>ShortcutSSO</b> 统一账号登录，支持用户名密码 / 手机号验证码 / 邮箱验证码 / Google / 微信扫码（以 SSO 实际开启的方式为准）。</p>
+    <div class="notice" id="err-box" style="display:none;text-align:left;margin:12px 0"></div>
+    <div id="err" class="notice warn" style="display:none;margin:12px 0"></div>
+    <button class="btn btn-pink btn-lg btn-block" id="sso-btn">🔐 使用 ShortcutSSO 登录 / 注册</button>
+    <p class="muted small" style="margin-top:14px">首次登录自动注册为学员，赠送 <b id="bonus">-</b> 效率豆。</p>
+    <a class="muted small" href="/">← 先随便逛逛</a>
+  </div>
+</div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const ERR = {
+    sso_denied: '你在 ShortcutSSO 取消了授权', oauth_expired: '登录请求已过期，请重试', state_mismatch: '登录状态校验失败，请重试',
+    missing_code: '未收到授权码，请重试', sso_failed: '与 ShortcutSSO 通信失败，请确认 SSO 服务正在运行',
+  };
+  const err = SL.qs('err');
+  if (err) { const el = document.getElementById('err'); el.textContent = ERR[err] || ('登录失败：' + err); el.style.display = 'block'; }
+  const next = SL.qs('next') || '/';
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  document.getElementById('sso-btn').onclick = () => { location.href = `/api/auth/login?next=${encodeURIComponent(safeNext)}`; };
+  const u = await SL.loadMe();
+  if (u) {
+    document.getElementById('sso-btn').textContent = `已登录为 ${u.nickname}，返回页面 →`;
+    document.getElementById('sso-btn').onclick = () => { location.href = safeNext; };
+  }
+  try { const site = await SL.api('/api/site'); document.getElementById('bonus').textContent = site.register_bonus_beans; } catch (e) {}
+});
+</script>
+</body>
+</html>

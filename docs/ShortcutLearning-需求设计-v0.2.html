@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShortcutLearning · 快捷键知识付费系统 · 需求设计 v0.2</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --paper:#ffffff; --ink:#1a1f27; --ink-2:#3d4753; --ink-3:#6b7684; --ink-4:#98a1ad;
+    --line:#e5e8ec; --line-2:#eef0f3;
+    --brand:#2f5bd7; --brand-soft:#eef2fd;
+    --green:#17845a; --green-soft:#eaf7f1;
+    --amber:#9a6206; --amber-soft:#fdf4e3;
+    --red:#b3352c; --red-soft:#fdeeec;
+    --purple:#6b46c1; --purple-soft:#f1ecfd;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Segoe UI",system-ui,-apple-system,sans-serif;
+    font-size:15px;line-height:1.78;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 28px 120px;}
+
+  header.hero{background:linear-gradient(135deg,#1c2534 0%,#26405f 55%,#2f5bd7 140%);color:#fff;padding:52px 0 44px;margin-bottom:36px;}
+  .hero-inner{max-width:1200px;margin:0 auto;padding:0 28px;}
+  .hero .kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#9db4e6;margin:0 0 14px;}
+  .hero h1{margin:0 0 14px;font-size:34px;line-height:1.3;font-weight:700;letter-spacing:-.5px;}
+  .hero p.lede{margin:0;max-width:780px;color:#c8d5e8;font-size:15.5px;line-height:1.8;}
+  .chips{margin-top:24px;display:flex;flex-wrap:wrap;gap:10px;}
+  .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 14px;font-size:12.5px;color:#e6edf8;}
+  .chip b{color:#fff;font-weight:600;}
+
+  .layout{display:grid;grid-template-columns:236px 1fr;gap:44px;align-items:start;}
+  nav.toc{position:sticky;top:24px;font-size:13px;border-left:2px solid var(--line);padding-left:16px;}
+  nav.toc .t{font-size:11.5px;letter-spacing:.14em;color:var(--ink-4);margin-bottom:10px;text-transform:uppercase;}
+  nav.toc a{display:block;color:var(--ink-3);text-decoration:none;padding:4px 0;line-height:1.5;}
+  nav.toc a:hover{color:var(--brand);}
+  nav.toc a.sub{padding-left:12px;font-size:12.5px;color:var(--ink-4);}
+
+  main{min-width:0;}
+  section{margin-bottom:52px;}
+  h2{font-size:22px;margin:0 0 6px;letter-spacing:-.3px;display:flex;align-items:center;gap:10px;}
+  h2 .num{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--brand);color:#fff;font-size:13px;font-weight:700;flex:none;}
+  h2 + .sub{color:var(--ink-3);font-size:13.5px;margin:0 0 18px;}
+  h3{font-size:16px;margin:28px 0 10px;letter-spacing:-.1px;}
+  h4{font-size:14px;margin:18px 0 8px;color:var(--ink-2);}
+  p{margin:0 0 12px;color:var(--ink-2);}
+  ul,ol{margin:0 0 14px;padding-left:22px;color:var(--ink-2);}
+  li{margin:5px 0;}
+  code{font-family:var(--mono);font-size:12.5px;background:#f1f3f6;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:#2b3440;}
+  b.hl{background:linear-gradient(transparent 62%,#ffe9a8 62%);font-weight:600;color:var(--ink);}
+
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:14px 0;}
+  .card h3{margin-top:0;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+  @media(max-width:960px){.layout{grid-template-columns:1fr;}nav.toc{display:none;}.grid2,.grid3{grid-template-columns:1fr;}}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:12px 0 16px;background:var(--paper);}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top;}
+  th{background:#f8f9fb;font-weight:600;color:var(--ink-2);font-size:13px;white-space:nowrap;}
+  td code{white-space:nowrap;}
+
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 9px;border-radius:999px;line-height:1.7;vertical-align:middle;}
+  .tag.keep{background:var(--green-soft);color:var(--green);}
+  .tag.new{background:var(--brand-soft);color:var(--brand);}
+  .tag.drop{background:var(--red-soft);color:var(--red);}
+  .tag.later{background:var(--amber-soft);color:var(--amber);}
+  .tag.p{background:var(--purple-soft);color:var(--purple);}
+
+  .callout{border-left:3px solid var(--brand);background:var(--brand-soft);border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;font-size:14px;color:#243a70;}
+  .callout.warn{border-color:#d98e00;background:var(--amber-soft);color:#6b4a08;}
+  .callout.risk{border-color:#c2453a;background:var(--red-soft);color:#7a241d;}
+  .callout b{font-weight:600;}
+
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:14px 0 18px;}
+  .flow .step{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px;min-width:120px;flex:1 1 120px;color:var(--ink-2);}
+  .flow .step b{display:block;font-size:13.5px;color:var(--ink);margin-bottom:2px;}
+  .flow .step em{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--ink-4);}
+  .flow .arr{display:flex;align-items:center;padding:0 6px;color:var(--ink-4);font-size:14px;}
+
+  /* skeleton diagram */
+  .skel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px;margin:14px 0;}
+  .skel .layer{display:flex;gap:12px;align-items:stretch;margin:10px 0;}
+  .skel .lbl{width:92px;flex:none;font-size:12.5px;color:var(--ink-4);display:flex;align-items:center;justify-content:flex-end;padding-right:4px;text-align:right;}
+  .skel .box{flex:1;border:1px solid var(--line);border-radius:10px;background:#fafbfc;padding:10px 14px;font-size:13px;color:var(--ink-2);}
+  .skel .box b{color:var(--ink);font-size:13.5px;}
+  .skel .box.blue{background:var(--brand-soft);border-color:#c9d6f7;}
+  .skel .box.green{background:var(--green-soft);border-color:#bfe3d1;}
+  .skel .box.purple{background:var(--purple-soft);border-color:#d8ccf5;}
+  .skel .box.amber{background:var(--amber-soft);border-color:#f0d9a8;}
+  .skel .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+  .skel .pill{font-size:12px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--ink-3);}
+
+  .swatches{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;}
+  .sw{width:92px;font-size:11.5px;color:var(--ink-3);text-align:center;}
+  .sw i{display:block;height:44px;border-radius:10px;border:1px solid rgba(0,0,0,.06);margin-bottom:5px;}
+
+  .q{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:14px 18px;margin:12px 0;}
+  .q .qt{font-weight:600;margin-bottom:4px;}
+  .q .rec{font-size:13.5px;color:var(--green);margin-top:6px;}
+  .q .opt{font-size:13px;color:var(--ink-3);}
+  footer{margin-top:60px;color:var(--ink-4);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px;}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="kicker">ShortcutLearning · 需求设计 v0.2（增量版）</div>
+    <h1>快捷键知识付费系统<br>MVP 骨架 + 7 项增量功能</h1>
+    <p class="lede">在 v0.1「课程 → 下单 → 支付 → 播放」主线之上，加入效率豆（积分）、签到、资源下载、视频试看分钟数、图文课程、Skills 管理，以及 timedao.tech 风格的前台。技术栈对齐 ShortcutSSO：FastAPI + MySQL 8.0 + Redis + 原生静态前端。</p>
+    <div class="chips">
+      <span class="chip"><b>7</b> → <b>12</b> 张表</span>
+      <span class="chip">前台 <b>9</b> 页</span>
+      <span class="chip">后台 <b>8</b> 页</span>
+      <span class="chip">2 种课程形态</span>
+      <span class="chip">1 套账本式效率豆</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<div class="layout">
+
+<nav class="toc">
+  <div class="t">目录</div>
+  <a href="#s0">0 · 本次变更摘要</a>
+  <a href="#s1">1 · 范围与边界</a>
+  <a href="#s2">2 · 系统骨架</a>
+  <a href="#s3">3 · 前台页面</a>
+  <a href="#s4">4 · 后台页面</a>
+  <a href="#s5">5 · 数据模型（12 表）</a>
+  <a href="#s6">6 · 五条技术线</a>
+  <a href="#s7">7 · 关键流程</a>
+  <a href="#s8">8 · 待拍板问题</a>
+  <a href="#s9">9 · 技术栈对齐</a>
+</nav>
+
+<main>
+
+<!-- ==================== 0 ==================== -->
+<section id="s0">
+  <h2><span class="num">0</span>本次变更摘要</h2>
+  <p class="sub">v0.1（你的 7 表 / 6+5 页 / 两条技术线）→ v0.2：7 项增量分别落在哪。</p>
+
+  <table>
+    <tr><th style="width:34px;">#</th><th style="width:150px;">新增项</th><th>落地方式（一句话）</th><th style="width:150px;">影响面</th></tr>
+    <tr><td>1</td><td><b>效率豆（积分）</b></td><td>独立账本表 <code>bean_ledger</code>（只追加），<code>users.beans</code> 为余额缓存；余额 = 流水求和，可对账</td><td>数据 / 我的 / 后台</td></tr>
+    <tr><td>2</td><td><b>注册送豆 · 签到送豆</b></td><td>注册：落库同事务发豆；签到：不建表，用 <code>bean_ledger</code> 唯一键 <code>(user_id, biz_type, biz_id)</code> 做「每日一次」幂等</td><td>接口 / 首页顶栏 / 后台</td></tr>
+    <tr><td>3</td><td><b>资源下载（扣豆）</b></td><td>新增 <code>resources</code> + <code>resource_unlocks</code>（买断制，解锁永久可下，重复下载不扣豆）；下载走签名 URL 或后端代理</td><td>前台 +2 页 / 后台 +1 页</td></tr>
+    <tr><td>4</td><td><b>视频试看分钟数（默认 3）</b></td><td>试看口径统一为课程级：<code>courses.trial_seconds</code> 默认 180（0=关闭），保留 <code>chapters.is_trial</code> 整章试看；服务端按秒数下发 HLS 分片</td><td>课程表 / 播放接口 / 转码</td></tr>
+    <tr><td>5</td><td><b>视频课程 + 图文课程</b></td><td><code>courses.type = video | article</code>；章节新增 <code>content_md</code>；未购用户接口层不返回非试看章节正文</td><td>课程表 / 章节表 / 播放页 / 后台编辑器</td></tr>
+    <tr><td>6</td><td><b>Skills 管理</b></td><td>按「技能分类维度」落地：<code>skills</code> 表 + 课程/资源挂 <code>skill_id</code> + 后台 Skills 管理 + 前台按 Skill 筛选（<span class="tag p">语义待确认，见 Q1</span>）</td><td>数据 / 前台筛选 / 后台 +1 页</td></tr>
+    <tr><td>7</td><td><b>前台风格 timedao.tech</b></td><td>奶油白底 + 大圆角白卡 + 彩色贴纸标签 + 黄色高亮 + 粉色主 CTA；首页结构：Hero → 分类宫格 → 推荐卡 → 三步流程 → 权益区</td><td>整套用户侧 UI</td></tr>
+  </table>
+
+  <div class="callout"><b>一句话骨架：</b>课程卖钱（微信支付），资源卖豆（效率豆），豆只能靠注册/签到/运营送，不可充值不可提现 → 绕开虚拟货币合规风险，同时把「签到 → 得豆 → 解锁资源 → 回到课程」做成留存钩子。</div>
+</section>
+
+<!-- ==================== 1 ==================== -->
+<section id="s1">
+  <h2><span class="num">1</span>范围与边界</h2>
+  <p class="sub">MVP 只保留单商户 Web 站，核心闭环不变。</p>
+
+  <table>
+    <tr><th style="width:50%;">保留（MVP，含本次新增）</th><th>暂不做</th></tr>
+    <tr>
+      <td>
+        <ul style="margin:0;">
+          <li>课程 / 章节：<b>视频课程 + 图文课程</b></li>
+          <li>视频播放（HLS）+ 试看分钟数（默认 3 分钟）</li>
+          <li>微信支付 Native 下单 + 异步回调 + 48h 自动关单</li>
+          <li>手机号验证码登录、购买鉴权</li>
+          <li>我的课程 / 我的订单 / 我的资源 / 效率豆明细</li>
+          <li><b>效率豆</b>：注册送、签到送、解锁资源扣</li>
+          <li><b>资源下载</b>：消耗效率豆解锁，签名下载</li>
+          <li><b>Skills</b>：技能分类管理（后台）+ 前台按 Skill 筛选</li>
+          <li>后台：概览 / 课程 / 章节 / 资源 / 效率豆 / Skills / 订单 / 学员与设置</li>
+        </ul>
+      </td>
+      <td>
+        <ul style="margin:0;">
+          <li>分销、提现、多级佣金</li>
+          <li>会员卡、优惠券、积分商城、实物商城</li>
+          <li>论坛 / 评论 / UGC、直播、考试、证书</li>
+          <li>小程序端、多商户、店铺装修</li>
+          <li>效率豆充值 / 提现 / 转赠（MVP 三不做）</li>
+          <li>课程用豆抵扣 / 混合支付（见 Q4）</li>
+          <li>资源按次扣豆（只做买断解锁）</li>
+          <li>订单退款自动原路退回（只做「退款标记」+ 人工微信后台退）</li>
+          <li>AI 生成摘要 / 推荐算法</li>
+        </ul>
+      </td>
+    </tr>
+  </table>
+
+  <h3>产品对象关系（一张图看懂）</h3>
+  <div class="skel">
+    <div class="layer"><div class="lbl">Skill</div><div class="box purple"><b>Skills 技能分类</b>（如 VS Code / Vim / Photoshop / 剪映）
+      <div class="row"><span class="pill">slug</span><span class="pill">icon</span><span class="pill">color</span><span class="pill">sort</span><span class="pill">status</span></div></div></div>
+    <div class="layer"><div class="lbl">售卖物</div>
+      <div class="box blue" style="flex:1;"><b>课程 Course</b>（video / article）· 定价：人民币分 · 有效期<br>
+        <div class="row"><span class="pill">章节 Chapter ×N</span><span class="pill">试看：trial_seconds / trial_chapters</span><span class="pill">可选挂 skill_id</span></div></div>
+      <div class="box green" style="flex:1;"><b>资源 Resource</b>（文件下载）· 定价：效率豆 · 买断解锁<br>
+        <div class="row"><span class="pill">可选关联课程</span><span class="pill">可选挂 skill_id</span><span class="pill">下载计数</span></div></div>
+    </div>
+    <div class="layer"><div class="lbl">用户资产</div>
+      <div class="box amber" style="flex:1;"><b>订单 Order</b>（钱 ↔ 课程）<br><span style="font-size:12px;color:var(--ink-3);">微信支付 · 状态 0待付/1已付/2已退/3已关闭</span></div>
+      <div class="box amber" style="flex:1;"><b>效率豆账本 BeanLedger</b>（豆 ↔ 资源）<br><span style="font-size:12px;color:var(--ink-3);">注册+ / 签到+ / 解锁资源− / 管理员调账 ±</span></div>
+      <div class="box amber" style="flex:1;"><b>学习进度 LearnProgress</b><br><span style="font-size:12px;color:var(--ink-3);">视频 max_second · 图文 completed</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 2 ==================== -->
+<section id="s2">
+  <h2><span class="num">2</span>系统骨架</h2>
+  <p class="sub">四层：前台静态站 → FastAPI 接口 → MySQL / Redis → 私有文件存储。</p>
+
+  <div class="skel">
+    <div class="layer"><div class="lbl">用户侧</div><div class="box blue"><b>前台 Web（静态 HTML/JS，同 ShortcutSSO 写法）</b>
+      <div class="row"><span class="pill">/ 首页</span><span class="pill">/courses</span><span class="pill">/courses/:id</span><span class="pill">/learn/:courseId</span><span class="pill">/resources</span><span class="pill">/resources/:id</span><span class="pill">/skills/:slug</span><span class="pill">/me</span><span class="pill">/login</span></div></div></div>
+    <div class="layer"><div class="lbl">管理侧</div><div class="box purple"><b>后台 Web（/admin，role=admin）</b>
+      <div class="row"><span class="pill">概览</span><span class="pill">课程管理</span><span class="pill">章节与视频</span><span class="pill">资源管理</span><span class="pill">效率豆</span><span class="pill">Skills</span><span class="pill">订单</span><span class="pill">学员与设置</span></div></div></div>
+    <div class="layer"><div class="lbl">接口层</div><div class="box"><b>FastAPI（/api）</b>：鉴权 / 课程 / 学习 / 支付 / 效率豆 / 资源 / Skills / 管理端
+      <div class="row"><span class="pill">会话 Cookie（30 天滑动）</span><span class="pill">Redis 限流/验证码</span><span class="pill">后台任务：HLS 转码 · 48h 关单</span><span class="pill">审计日志</span></div></div></div>
+    <div class="layer"><div class="lbl">数据与文件</div>
+      <div class="box green" style="flex:1.2;"><b>MySQL 8.0</b>（12 张表，utf8mb4）<br><span style="font-size:12px;color:var(--ink-3);">users · courses · chapters · orders · pay_callbacks · learn_progress · site_settings · bean_ledger · resources · resource_unlocks · skills · audit_log</span></div>
+      <div class="box green" style="flex:1;"><b>私有文件存储</b>（本地私有目录 / 对象存储私有桶）<br><span style="font-size:12px;color:var(--ink-3);">原视频 → HLS 分片；资源文件 → 仅签名/代理可读</span></div>
+      <div class="box green" style="flex:.6;"><b>Redis</b><br><span style="font-size:12px;color:var(--ink-3);">验证码 / 限流 / 轮询缓存</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 3 ==================== -->
+<section id="s3">
+  <h2><span class="num">3</span>前台页面（9 页）</h2>
+  <p class="sub">v0.1 的 6 页 + 新增 /resources、/resources/:id、/skills/:slug；/me 从 2 个 Tab 扩到 4 个。</p>
+
+  <table>
+    <tr><th style="width:56px;">#</th><th style="width:150px;">页面</th><th style="width:150px;">路由</th><th>核心模块</th><th style="width:30%;">关键交互 / 约束</th></tr>
+    <tr><td>1</td><td><b>首页</b> <span class="tag new">改</span></td><td><code>/</code></td><td>Hero（含「签到领效率豆」入口与当前豆余额）、Skills 分类宫格、推荐课程、推荐资源、三步流程（注册 → 选课/选资源 → 开始学/下载）</td><td>只挂 3~4 个数据区块；骨架屏 + 滚动懒加载；Hero 里显示「今日已签 / 未签」状态</td></tr>
+    <tr><td>2</td><td><b>课程列表</b> <span class="tag new">改</span></td><td><code>/courses</code></td><td>类型筛选（全部 / 视频 / 图文）、Skill 筛选、搜索、课程卡网格（封面 / 标题 / 类型角标 / 价格 / 已购标记）、分页</td><td>分类与 Skill 筛选结果独立缓存；卡片逐张浮现；「图文」卡不显示时长</td></tr>
+    <tr><td>3</td><td><b>课程详情</b> <span class="tag new">改</span></td><td><code>/courses/:id</code></td><td>封面、价格、介绍、章节目录（「试看 3 分钟」/「免费试看」标记）、购买按钮、关联资源列表</td><td>已购 → 「去学习」；未购 → 「立即购买」（图文课按钮文案「立即解锁」）；已过期按未购处理</td></tr>
+    <tr><td>4</td><td><b>学习页</b> <span class="tag new">改</span></td><td><code>/learn/:courseId</code></td><td>左：播放器（视频 HLS）/ 图文阅读器（Markdown）；右：章节目录 + 进度；底部：课程资料（关联资源）</td><td>视频：进度条到试看终点弹「试看结束，购买解锁全部」；图文：试看章节读完后显示购买遮罩；未购访问非试看章节 → 403 <code>locked</code>（不返回正文 / 视频地址）</td></tr>
+    <tr><td>5</td><td><b>资源库</b> <span class="tag new">新</span></td><td><code>/resources</code></td><td>Skill 筛选、搜索、资源卡网格（封面 / 标题 / 文件类型与大小 / 所需效率豆 / 已解锁标记）</td><td>未登录可浏览；只给元信息，<b>任何情况下不下发 <code>file_key</code></b></td></tr>
+    <tr><td>6</td><td><b>资源详情</b> <span class="tag new">新</span></td><td><code>/resources/:id</code></td><td>标题、简介、文件信息、所需效率豆、当前余额、解锁按钮、解锁后显示「下载」</td><td>点解锁弹确认框「将消耗 N 效率豆，解锁后永久可下」；余额不足 → 提示还差多少并引导签到；解锁成功即时变为「下载」</td></tr>
+    <tr><td>7</td><td><b>Skill 聚合页</b> <span class="tag new">新</span></td><td><code>/skills/:slug</code></td><td>Skill 介绍 + 该 Skill 下的课程与资源</td><td>可并入 /courses?skill=，MVP 可只做筛选不单独建页（见 Q1）</td></tr>
+    <tr><td>8</td><td><b>个人中心</b> <span class="tag new">改</span></td><td><code>/me</code></td><td>4 个 Tab：我的课程 / 我的订单 / 我的资源（已解锁）/ 效率豆明细；顶部余额卡 + 「签到」按钮</td><td>我的课程按课程 ID 去重、只列已购、无价格无下单时间；文档：跳转学习页</td></tr>
+    <tr><td>9</td><td><b>登录 / 注册</b></td><td><code>/login</code></td><td>手机号 + 验证码，未注册自动注册并在同事务发「注册奖励豆」</td><td>登录后回跳原页面；协议勾选；开发态可回显 <code>dev_code</code>；<b>是否改走 ShortcutSSO OIDC 见 Q5</b></td></tr>
+  </table>
+
+  <h3>前台视觉规范（提取自 timedao.tech）</h3>
+  <div class="card">
+    <div class="swatches">
+      <div class="sw"><i style="background:#FAFAF8;"></i>#FAFAF8 奶油底</div>
+      <div class="sw"><i style="background:#FFFDF5;"></i>#FFFDF5 暖白卡</div>
+      <div class="sw"><i style="background:#111318;"></i>#111318 主墨色</div>
+      <div class="sw"><i style="background:#FFD500;"></i>#FFD500 高亮黄</div>
+      <div class="sw"><i style="background:#FF5E7A;"></i>#FF5E7A 主 CTA 粉</div>
+      <div class="sw"><i style="background:#22C55E;"></i>#22C55E 成功绿</div>
+      <div class="sw"><i style="background:#DCEBFF;"></i>#DCEBFF 分类蓝</div>
+      <div class="sw"><i style="background:#CFF5DF;"></i>#CFF5DF 分类绿</div>
+      <div class="sw"><i style="background:#E7DEFF;"></i>#E7DEFF 分类紫</div>
+      <div class="sw"><i style="background:#FFEAD4;"></i>#FFEAD4 分类橙</div>
+    </div>
+    <ul style="margin:6px 0 0;">
+      <li><b>字体：</b>数字/标题用 <code>Outfit</code>，中文用 <code>Noto Sans SC / PingFang SC / Microsoft YaHei</code>。</li>
+      <li><b>卡片：</b>白底 + 1px 浅灰描边 + 大圆角（16~20px）+ 轻阴影；彩色贴纸感小标签（分类 / 类型 / 状态）。</li>
+      <li><b>首页结构：</b>Hero（「精选 N 门快捷键课程 · 持续更新」+ 主/次按钮）→ Skills 分类宫格（每格一个主色）→ 热门课程卡 → 资源推荐卡 → 三步流程（01 注册送豆 / 02 签到攒豆 / 03 学课 or 豆解锁资源）→ 权益说明。</li>
+      <li><b>组件库统一：</b>按钮、卡片、筛选条、标签、骨架屏、空态、确认弹窗、Toast 各一套 CSS 变量，前台后台共用。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ==================== 4 ==================== -->
+<section id="s4">
+  <h2><span class="num">4</span>后台页面（8 页）</h2>
+  <p class="sub">v0.1 的 5 页 + 资源管理 / 效率豆 / Skills；仅 <code>role=admin</code> 可见，所有写操作记 <code>audit_log</code>。</p>
+
+  <table>
+    <tr><th style="width:56px;">#</th><th style="width:160px;">页面</th><th style="width:170px;">路由</th><th>核心模块</th><th style="width:30%;">关键规则</th></tr>
+    <tr><td>1</td><td><b>概览</b> <span class="tag new">改</span></td><td><code>/admin</code></td><td>课程数、学员数、今日订单、近 7 日营收、今日签到人次、效率豆发放/消耗、资源下载次数</td><td>只读聚合，不做复杂 BI；近 7 日营收按 <code>paid_at</code></td></tr>
+    <tr><td>2</td><td><b>课程管理</b> <span class="tag new">改</span></td><td><code>/admin/courses</code></td><td>新建/编辑课程、上下架、封面、价格、有效期、<b>课程类型（视频 / 图文）</b>、<b>试看设置（分钟 / 章节数）</b>、<b>关联 Skill</b></td><td>课程 ID 永不复用，编辑只改字段不改 ID；类型创建后不可改（避免章节形态混乱）</td></tr>
+    <tr><td>3</td><td><b>章节与视频</b> <span class="tag new">改</span></td><td><code>/admin/courses/:id/chapters</code></td><td>增删改排序章节；视频章节：上传 MP4 → 转码 HLS，记录 <code>video_key</code>、<code>duration_sec</code>；图文章节：Markdown 编辑器 + 预览 + 插图上传；「整章试看」开关</td><td>视频上传后必须转码成功才可发布；<code>duration_sec</code> 以转码结果为准（不信任前端）；删除章节先软下线</td></tr>
+    <tr><td>4</td><td><b>资源管理</b> <span class="tag new">新</span></td><td><code>/admin/resources</code></td><td>上传文件（zip / pdf / 图片 / 文本等）、标题、简介、封面、<b>所需效率豆</b>、可选关联课程、可选 Skill、上下架、排序、下载计数</td><td>文件只存私有存储；记录 <code>file_name / file_size / file_ext / file_key</code>；<code>price_beans</code> 可为 0（免费，仍走解锁记录或直接允许下载）</td></tr>
+    <tr><td>5</td><td><b>效率豆管理</b> <span class="tag new">新</span></td><td><code>/admin/beans</code></td><td>规则配置（注册奖励豆数、签到奖励豆数、连签奖励阶梯开关）、全站流水查询（按用户 / 类型 / 时间）、手动调账（加减 + 备注）</td><td>规则存 <code>site_settings</code>；手动调账必写 <code>biz_type=admin_adjust</code> 流水与备注，并记审计；余额不可为负</td></tr>
+    <tr><td>6</td><td><b>Skills 管理</b> <span class="tag new">新</span></td><td><code>/admin/skills</code></td><td>新增/编辑 Skill：名称、slug、图标、主题色、简介、排序、上下架；显示名下课程数/资源数</td><td>slug 唯一且用作 URL；删除只允许无关联时，否则只能下架</td></tr>
+    <tr><td>7</td><td><b>订单管理</b></td><td><code>/admin/orders</code></td><td>列表、状态筛选、支付单号、手动关闭、退款标记</td><td>待支付超 48h 自动关闭；已支付订单不可删除，只能退款标记（<code>status=2</code> 并写审计）；退款后课程权限按「已付订单不存在」自动失效</td></tr>
+    <tr><td>8</td><td><b>学员与设置</b> <span class="tag new">改</span></td><td><code>/admin/users</code><br><code>/admin/settings</code></td><td>学员列表（含豆余额、最近登录、已购数、签到天数）、详情（订单 / 豆流水 / 解锁记录）；设置：微信支付商户号与密钥、站点信息、<b>试看默认分钟数（3）</b>、<b>豆规则</b></td><td>支付密钥只存服务端、只写不回显；后台不可见视频 / 资源的真实存储路径</td></tr>
+  </table>
+</section>
+
+<!-- ==================== 5 ==================== -->
+<section id="s5">
+  <h2><span class="num">5</span>数据模型（7 → 12 张表）</h2>
+  <p class="sub">金额一律存「分」（int）；时间存 UTC，签到自然日按 Asia/Shanghai 计算；所有唯一约束是并发安全的最后一道防线。</p>
+
+  <h3>已有 7 张表（标 <span class="tag new">改</span> 的为本次加字段）</h3>
+  <table>
+    <tr><th style="width:150px;">表</th><th>字段</th><th style="width:30%;">约束 / 说明</th></tr>
+    <tr><td><code>users</code> <span class="tag new">改</span></td><td>id, phone, nickname, avatar, role(admin|user), <b>beans</b>(int, default 0), status, created_at, last_login_at, <span style="color:var(--ink-4);">sso_sub(若走 SSO)</span></td><td>phone 唯一；<code>beans</code> 是 <code>bean_ledger</code> 的余额缓存，只在同一事务里随流水变更</td></tr>
+    <tr><td><code>courses</code> <span class="tag new">改</span></td><td>id, title, cover, <b>type(video|article)</b>, price_cents, intro, valid_days(0=永久), <b>trial_seconds(默认 180, 0=关闭)</b>, <b>trial_chapters(默认 1, 图文用, 0=关闭)</b>, <b>skill_id(nullable)</b>, status(draft|on|off), sort, created_at, updated_at</td><td>price_cents ≥ 0；type 创建后不可改；已购订单的金额存订单快照，不随课程改价变化</td></tr>
+    <tr><td><code>chapters</code> <span class="tag new">改</span></td><td>id, course_id, title, <b>type(video|article)</b>, <b>video_key</b>, <b>duration_sec</b>, <b>content_md</b>, is_trial(整章试看), sort, created_at, updated_at</td><td>video 章节用 video_key+duration_sec；article 章节用 content_md；<code>is_trial=1</code> 时整章可试看，不受分钟/章节数限制</td></tr>
+    <tr><td><code>orders</code> <span class="tag new">改</span></td><td>id, order_no, user_id, course_id, amount_cents, status(0待付|1已付|2已退|3已关闭), created_at, paid_at, closed_at</td><td>展示层对同用户同课程取最新有效单；视频/图文鉴权只看「是否存在 status=1 且未过期订单」；同一用户同一课程同时只允许 1 条待付单</td></tr>
+    <tr><td><code>pay_callbacks</code></td><td>id, order_no, trade_no, raw_body, created_at</td><td><code>trade_no</code> 唯一（防重放）；<code>order_no</code> 索引</td></tr>
+    <tr><td><code>learn_progress</code> <span class="tag new">改</span></td><td>id, user_id, chapter_id, max_second, <b>completed</b>(0|1), updated_at</td><td><code>(user_id, chapter_id)</code> 唯一；视频写 max_second，图文读完写 completed=1</td></tr>
+    <tr><td><code>site_settings</code></td><td>key, value</td><td>键包括：<code>site_name</code>、<code>trial_seconds_default=180</code>、<code>register_bonus_beans</code>、<code>checkin_bonus_beans</code>、<code>checkin_streak_enabled</code>、<code>wechat_pay_*</code>、<code>order_expire_hours=48</code></td></tr>
+  </table>
+
+  <h3>新增 5 张表</h3>
+  <table>
+    <tr><th style="width:150px;">表</th><th>字段</th><th style="width:30%;">约束 / 说明</th></tr>
+    <tr><td><code>bean_ledger</code> <span class="tag new">新</span></td><td>id, user_id, delta(±int), balance_after, biz_type(register|checkin|resource_unlock|admin_adjust|refund), biz_id, remark, created_at</td><td><b>唯一键 <code>(user_id, biz_type, biz_id)</code></b>：注册 = user_id；签到 = 日期 <code>2026-12-27</code>；解锁 = resource_id；调账 = 随机号。<b>只追加不修改</b>；对账 <code>users.beans == SUM(delta)</code> 由巡检脚本校验</td></tr>
+    <tr><td><code>resources</code> <span class="tag new">新</span></td><td>id, title, description, cover, file_key, file_name, file_size, file_ext, price_beans, course_id(nullable), skill_id(nullable), status(draft|on|off), sort, download_count, created_at, updated_at</td><td><code>file_key</code> 永不出现在任何公开接口；<code>price_beans=0</code> 表示免费资源（登录即可解锁）</td></tr>
+    <tr><td><code>resource_unlocks</code> <span class="tag new">新</span></td><td>id, user_id, resource_id, beans_cost, created_at</td><td><b>唯一键 <code>(user_id, resource_id)</code></b>：买断制，解锁即永久；并发重复点只成功一次</td></tr>
+    <tr><td><code>skills</code> <span class="tag new">新</span></td><td>id, name, slug, icon, color, description, sort, status, created_at</td><td>slug 唯一；被课程/资源引用时不可删除只能下架</td></tr>
+    <tr><td><code>audit_log</code> <span class="tag new">新</span></td><td>id, actor_id, action, target, detail_json, created_at</td><td>只追加；记录后台写操作与手动调账</td></tr>
+  </table>
+
+  <div class="callout warn"><b>为什么不单独建「签到表」：</b>签到只需回答「今天签过没」，<code>bean_ledger(user_id='checkin', biz_id='2026-12-27')</code> 的唯一键就是答案，少一张表、少一处不一致；连签奖励若要做，查最近一条 checkin 流水算连续天数即可。</div>
+</section>
+
+<!-- ==================== 6 ==================== -->
+<section id="s6">
+  <h2><span class="num">6</span>五条必须做对的技术线</h2>
+  <p class="sub">v0.1 的两条（支付闭环、视频防盗链）+ 新增三条（试看分片鉴权、资源签名下载、效率豆账本幂等）。</p>
+
+  <div class="card">
+    <h3>① 支付闭环（不变）</h3>
+    <div class="flow">
+      <div class="step"><b>下单</b><em>POST /api/orders</em>金额取服务端课程价</div><div class="arr">→</div>
+      <div class="step"><b>微信 Native 下单</b><em>code_url</em>前端渲染二维码</div><div class="arr">→</div>
+      <div class="step"><b>异步回调验签</b><em>POST /api/pay/wechat/notify</em>校验金额 + 商户单号</div><div class="arr">→</div>
+      <div class="step"><b>幂等置已付</b><em>0 → 1</em>写 pay_callbacks</div><div class="arr">→</div>
+      <div class="step"><b>前端轮询</b><em>GET /api/orders/:no</em>见 1 跳学习页</div>
+    </div>
+    <ul>
+      <li>绝不以「前端跳回成功页」作为开通依据；回调已处理过（<code>trade_no</code> 唯一冲突）直接回 <code>SUCCESS</code>。</li>
+      <li>金额不一致 / 订单已关闭 → 记录但不置已付，人工对账。</li>
+      <li>48h 自动关闭：定时任务 + 用户再次下单时顺手关闭旧待付单。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>② 视频试看 + 防盗链（升级）</h3>
+    <div class="flow">
+      <div class="step"><b>上传 MP4</b><em>后台上传</em>存私有目录</div><div class="arr">→</div>
+      <div class="step"><b>ffmpeg 转 HLS</b><em>后台任务</em>4~6s 分片 + 写 duration_sec</div><div class="arr">→</div>
+      <div class="step"><b>取播放信息</b><em>GET /api/learn/chapters/:id/play</em>服务端算 full / trial / locked</div><div class="arr">→</div>
+      <div class="step"><b>短时签名 URL</b><em>5 分钟有效</em>过期前端自动重签</div><div class="arr">→</div>
+      <div class="step"><b>按权限出 playlist</b><em>试看只含前 N 秒分片</em>后续分片拿不到</div>
+    </div>
+    <ul>
+      <li><b>试看边界由服务端算：</b>按章节顺序累计，第 k 章可试看秒数 = <code>clamp(trial_seconds − 前面章节时长, 0, 本章时长)</code>；秒数为 0 的章节返回 <code>locked</code>；<code>is_trial=1</code> 的章节整章可看。</li>
+      <li><b>为什么必须 HLS：</b>MP4 直接给 URL 靠前端限时长，<code>Range</code> 请求即可绕过；HLS 试看 playlist 里根本没有后续分片，播放器无法快进出去。</li>
+      <li>签名 token 绑定 <code>chapter_id + user_id + 过期时间</code>，由服务端校验 <code>m3u8 / ts</code> 请求；<b>原 MP4 不对外暴露</b>。</li>
+      <li>已购判定：存在 <code>status=1</code> 的订单，且（<code>valid_days=0</code> 或 <code>paid_at + valid_days</code> 未过期）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>③ 图文课程鉴权</h3>
+    <ul>
+      <li>接口 <code>GET /api/learn/chapters/:id/content</code>：已购或命中试看 → 返回 <code>content_md</code>；否则返回 403 <code>locked</code>（<b>只回标题，不回正文</b>）。</li>
+      <li>禁止「整篇正文下发、前端遮罩」；图文章节内图片同样走签名 / 代理。</li>
+      <li>试看口径：<code>trial_chapters</code> 默认 1（前 1 章免费读）；<code>is_trial=1</code> 的章节整章免费。</li>
+      <li>前端 Markdown 渲染用 <code>marked + DOMPurify</code>（或后端渲染后下发 HTML）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>④ 资源下载：解锁 + 签名</h3>
+    <div class="flow">
+      <div class="step"><b>解锁</b><em>POST /api/resources/:id/unlock</em>事务：锁余额 → 插 unlock → 写流水 → 扣余额</div><div class="arr">→</div>
+      <div class="step"><b>取下载地址</b><em>POST /api/resources/:id/download-url</em>校验已解锁 / 已购关联课程</div><div class="arr">→</div>
+      <div class="step"><b>下载</b><em>60s 签名 URL 或后端流式代理</em>支持 Range，计 download_count</div>
+    </div>
+    <ul>
+      <li>重复解锁直接返回成功（查 <code>resource_unlocks</code>），<b>不重复扣豆</b>。</li>
+      <li>扣豆原子写法：<code>UPDATE users SET beans = beans - :n WHERE id = :uid AND beans &gt;= :n</code>，影响行数 0 → 返回 400 <code>beans_insufficient</code>（带 <code>shortfall</code> 还差多少）。</li>
+      <li>关联课程（<code>course_id</code> 非空）的资源：已购该课程的用户可免费下载（见 Q3 确认）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>⑤ 效率豆账本（Ledger 模式）</h3>
+    <ul>
+      <li><b>只有一个写入口：</b>所有豆变动走同一个函数 <code>apply_beans(user_id, delta, biz_type, biz_id, remark)</code>：事务内插流水（唯一键冲突即幂等返回）→ 更新 <code>users.beans</code> → 写 <code>balance_after</code>。</li>
+      <li><b>注册送豆：</b>用户落库的同一事务里 <code>apply_beans(+register_bonus, 'register', str(user_id))</code>，天然只发一次。</li>
+      <li><b>签到送豆：</b><code>POST /api/checkin</code> → <code>biz_id = 今天(Asia/Shanghai)</code>；唯一键冲突 → 409 <code>already_checked</code>（前端显示「今日已签到 +N」）。</li>
+      <li><b>连签加成（可选开关）：</b>最近一条 checkin 是昨天 → 连签天数 +1，按阶梯（如 1 天 5 豆 / 连续 3 天 10 / 连续 7 天 20）取奖励；断签从 1 重新计。</li>
+      <li><b>三不做：</b>不充值、不提现、不转赠；管理员调账只允许加减 + 必填备注，记审计。</li>
+      <li><b>对账脚本：</b>每日跑 <code>SUM(bean_ledger.delta) == users.beans</code>，不一致即告警（正常应永远一致）。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ==================== 7 ==================== -->
+<section id="s7">
+  <h2><span class="num">7</span>关键流程（接口级）</h2>
+
+  <h3>7.1 注册 / 登录送豆</h3>
+  <div class="flow">
+    <div class="step"><b>提交手机号 + 验证码</b><em>POST /api/auth/login</em></div><div class="arr">→</div>
+    <div class="step"><b>校验验证码</b><em>Redis</em>限流 + 一次性</div><div class="arr">→</div>
+    <div class="step"><b>用户不存在则创建</b><em>users 插入</em>同事务发注册豆</div><div class="arr">→</div>
+    <div class="step"><b>写流水</b><em>bean_ledger(register)</em>唯一键兜底</div><div class="arr">→</div>
+    <div class="step"><b>下发会话</b><em>Cookie</em>回跳原页面</div>
+  </div>
+
+  <h3>7.2 签到</h3>
+  <div class="flow">
+    <div class="step"><b>点「签到」</b><em>POST /api/checkin</em></div><div class="arr">→</div>
+    <div class="step"><b>算今天日期</b><em>Asia/Shanghai</em>biz_id = YYYY-MM-DD</div><div class="arr">→</div>
+    <div class="step"><b>apply_beans(+, 'checkin')</b><em>唯一键冲突→已签</em></div><div class="arr">→</div>
+    <div class="step"><b>返回</b><em>{ gained, balance, streak }</em>前端豆数跳动 +Toast</div>
+  </div>
+  <p style="font-size:13.5px;color:var(--ink-3);">补充接口：<code>GET /api/me/beans?limit&amp;offset</code>（明细）、<code>GET /api/me/checkin</code>（今日是否已签、连签天数）。</p>
+
+  <h3>7.3 用效率豆解锁资源</h3>
+  <div class="flow">
+    <div class="step"><b>确认弹窗</b><em>「消耗 N 豆，永久可下」</em></div><div class="arr">→</div>
+    <div class="step"><b>POST unlock</b><em>事务开始</em>已解锁？直接成功</div><div class="arr">→</div>
+    <div class="step"><b>原子扣豆</b><em>UPDATE ... WHERE beans &gt;= N</em>影响 0 行 → 400 余额不足</div><div class="arr">→</div>
+    <div class="step"><b>插解锁记录 + 流水</b><em>resource_unlocks / bean_ledger</em>同事务提交</div><div class="arr">→</div>
+    <div class="step"><b>下载</b><em>POST download-url</em>60s 签名，可重复下载不扣豆</div>
+  </div>
+
+  <h3>7.4 购买课程 → 学习</h3>
+  <div class="flow">
+    <div class="step"><b>详情页点「立即购买」</b><em>POST /api/orders</em></div><div class="arr">→</div>
+    <div class="step"><b>微信下单 + 出码</b><em>code_url</em>同时关闭该用户旧待付单</div><div class="arr">→</div>
+    <div class="step"><b>异步回调验签</b><em>幂等置 1</em>写 pay_callbacks</div><div class="arr">→</div>
+    <div class="step"><b>前端轮询变已付</b><em>跳 /learn/:courseId</em>全部章节解锁</div>
+  </div>
+
+  <h3>7.5 未购用户试看视频</h3>
+  <div class="flow">
+    <div class="step"><b>进学习页</b><em>GET /api/courses/:id/learn</em>返回目录 + 每章状态</div><div class="arr">→</div>
+    <div class="step"><b>点第一章</b><em>GET .../play</em>服务端算 trial：0~180s</div><div class="arr">→</div>
+    <div class="step"><b>试看 playlist</b><em>只含前 180s 分片</em></div><div class="arr">→</div>
+    <div class="step"><b>播到 180s</b><em>弹购买引导</em>点已试看章节 → 403 locked</div>
+  </div>
+</section>
+
+<!-- ==================== 8 ==================== -->
+<section id="s8">
+  <h2><span class="num">8</span>待拍板问题（5 条）</h2>
+  <p class="sub">每条都给了我的推荐默认值；你回「都按推荐」我就按这套开工。</p>
+
+  <div class="q">
+    <div class="qt">Q1 · 「Skills 管理」指的是什么？</div>
+    <div class="opt">A. 技能分类维度：如 VS Code / Vim / Photoshop / 剪映 / AI 工具，课程和资源挂在某个 Skill 下，前台按 Skill 筛选（本文档已按此设计）<br>
+      B. 可下载的「技能包」：类似提示词 / 脚本 / 配置文件合集，本身是一种资源品类<br>
+      C. 课程内部的知识点标签（一门课多个标签）</div>
+    <div class="rec">推荐：A（分类维度）。若你要的是 B，只需把它并入 resources 并加 <code>category='skill'</code>，其他不动。</div>
+  </div>
+
+  <div class="q">
+    <div class="qt">Q2 · 图文课程的「试看」怎么算？</div>
+    <div class="opt">A. 前 N 章免费读（默认 1 章）<br>B. 只用章节级「免费试看」开关，课程级不设默认<br>C. 每章前 X 字</div>
+    <div class="rec">推荐：A + 保留 <code>is_trial</code> 章节开关。视频课程用 <code>trial_seconds</code>（默认 180 秒），图文课程用 <code>trial_chapters</code>（默认 1 章），两套参数互不干扰。</div>
+  </div>
+
+  <div class="q">
+    <div class="qt">Q3 · 资源和课程是什么关系？</div>
+    <div class="opt">A. 资源全部独立售卖（只扣豆），与课程无关<br>B. 资源可挂在课程下当「课程资料」，已购该课的用户免费下载；没买课的人可单独用豆解锁<br>C. 资源只能挂在课程下，不单独售卖</div>
+    <div class="rec">推荐：B。<code>resources.course_id</code> 可空，挂了课程的资源在播放页「课程资料」区展示，同时仍在 /resources 可被豆解锁。</div>
+  </div>
+
+  <div class="q">
+    <div class="qt">Q4 · 效率豆能否充值？课程能否用豆抵扣？</div>
+    <div class="opt">A. 都不能：豆只能注册 / 签到 / 运营送，仅用于解锁资源（合规最干净）<br>B. 豆可充值（人民币买豆套餐），资源与课程都可用豆<br>C. 豆不可充值，但课程可用豆部分抵扣</div>
+    <div class="rec">推荐：A。真要做付费豆，我建议用「兑换券 / 兑换码」而不是直接卖豆，且另行评估合规。</div>
+  </div>
+
+  <div class="q">
+    <div class="qt">Q5 · 登录是否直接接 ShortcutSSO？</div>
+    <div class="opt">A. 接：ShortcutLearning 作为 OIDC 客户端（Authorization Code + PKCE），本地 <code>users</code> 存 <code>sso_sub</code> 映射，不再自建验证码通道（推荐，符合 ShortcutSSO 的定位）<br>B. 不接：本地手机号 + 验证码登录，以后再迁移<br>C. 两者都留，配置开关切换</div>
+    <div class="rec">推荐：A（代码结构与 ShortcutSSO 同栈，OIDC 接入成本低）；若希望 ShortcutLearning 能完全脱离 SSO 单跑，选 C，默认 A。</div>
+  </div>
+</section>
+
+<!-- ==================== 9 ==================== -->
+<section id="s9">
+  <h2><span class="num">9</span>技术栈对齐（对照 ShortcutSSO）</h2>
+  <table>
+    <tr><th style="width:140px;">项</th><th>ShortcutSSO</th><th>ShortcutLearning</th></tr>
+    <tr><td>后端</td><td>FastAPI + SQLAlchemy + Pydantic</td><td>同（目录 <code>backend/app/{routers,static}</code>）</td></tr>
+    <tr><td>数据库</td><td>MySQL 8.0，端口 3307，Docker 命名卷</td><td>MySQL 8.0，端口 3308，库 <code>shortcut_learning</code>，命名卷 <code>sl-mysql-data</code></td></tr>
+    <tr><td>缓存 / 限流</td><td>Redis 6380，失败退化内存</td><td>Redis 6381，同模式（验证码 / 限流 / 轮询加速）</td></tr>
+    <tr><td>前端</td><td>原生 HTML + JS 静态页，FastAPI 托管</td><td>同；前台 / 后台两套静态目录，共用一份设计变量 CSS</td></tr>
+    <tr><td>环境变量前缀</td><td><code>SSO_</code></td><td><code>SL_</code>（<code>SL_DATABASE_URL</code> / <code>SL_REDIS_URL</code> / <code>SL_DEV_EXPOSE_CODE</code> / <code>SL_WECHAT_*</code>）</td></tr>
+    <tr><td>开发端口</td><td>8100</td><td>8200</td></tr>
+    <tr><td>测试</td><td>pytest + 内存 SQLite，112 条单测</td><td>同（内存 SQLite，不依赖 MySQL / ffmpeg 真跑）</td></tr>
+    <tr><td>外部依赖</td><td>阿里云短信 / SMTP / Resend / Google / 微信扫码</td><td>微信支付 Native（沙箱 mock 开关）+ ffmpeg（HLS 转码）</td></tr>
+    <tr><td>文档</td><td><code>docs/ShortcutSSO-需求设计.html</code></td><td><code>docs/ShortcutLearning-需求设计.html</code>（本文档）</td></tr>
+  </table>
+
+  <div class="callout"><b>建议实施顺序（每步可独立验收）：</b><br>
+  P1 数据模型 + 登录 + 基础接口 → P2 后台课程 / 章节 / 上传转码 → P3 试看鉴权 + 播放页 → P4 微信支付闭环 → P5 效率豆账本 + 签到 → P6 资源 + 解锁 + 下载 → P7 Skills + 前台 timedao 风格改版 → P8 端到端冒烟脚本 + 单测。</div>
+</section>
+
+<footer>ShortcutLearning 需求设计 v0.2 · 2026-12-27 · 基于 ShortcutSSO 需求设计文档版式</footer>
+</main>
+</div>
+</div>
+</body>
+</html>

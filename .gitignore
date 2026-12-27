@@ -1,0 +1,24 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# local data / secrets
+.env
+.env.local
+logs/
+backend/media/
+docs/.sso_bootstrap_admin.txt
+*.db
+*.sqlite3
+*.log
+
+# node
+node_modules/
+dist/
+
+# ide
+.idea/
+.vscode/
+.DS_Store

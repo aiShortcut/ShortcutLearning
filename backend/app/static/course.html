@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课程详情 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:280px"></div></div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const id = location.pathname.split('/').pop();
+  const box = document.getElementById('page');
+  let c;
+  try { c = await SL.api(`/api/courses/${id}`); }
+  catch (e) { box.innerHTML = `<div class="empty card"><h3>课程不存在</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn btn-primary" href="/courses">返回课程列表</a></div>`; return; }
+  document.title = `${c.title} · ShortcutLearning`;
+  const isArticle = c.type === 'article';
+  const trialText = isArticle ? `前 ${c.trial_chapters} 章可试读` : `前 ${c.trial_seconds} 秒可试看`;
+
+  let action = '';
+  if (c.purchased && !c.expired) action = `<a class="btn btn-pink btn-lg" href="/learn/${c.id}">去学习 →</a>`;
+  else if (c.purchased && c.expired) action = `<div class="notice warn">课程有效期已于 ${SL.dateOnly(c.expires_at)} 到期，可重新购买继续学习</div><button class="btn btn-pink btn-lg" id="buy-btn">重新购买 ${SL.money(c.price_cents)}</button>`;
+  else action = `<div class="price-big">${SL.money(c.price_cents)}</div><button class="btn btn-pink btn-lg" id="buy-btn">${c.price_cents > 0 ? '立即购买' : '免费领取'}</button>`;
+
+  const chapters = c.chapters.length ? c.chapters.map((ch, i) => `
+    <div class="chapter-item">
+      <span class="idx">${String(i + 1).padStart(2, '0')}</span>
+      <span class="tag ${ch.type === 'video' ? 'tag-blue' : 'tag-purple'}">${ch.type === 'video' ? '视频' : '图文'}</span>
+      <span class="ttl">${SL.esc(ch.title)}</span>
+      ${ch.is_trial ? '<span class="tag tag-green">可试看</span>' : ''}
+      <span class="muted small">${ch.type === 'video' ? SL.fmtDur(ch.duration_sec) : '阅读'}</span>
+    </div>`).join('') : '<div class="empty">课程目录整理中</div>';
+
+  const related = c.related_resources.length ? `<section class="section"><div class="section-head"><h2>📦 课程资料（已购可免费下载）</h2></div>
+    <div class="grid grid-4">${c.related_resources.map(SL.resourceCard).join('')}</div></section>` : '';
+
+  box.innerHTML = `
+  <div class="cover-banner">${SL.coverHtml(c.cover, isArticle ? '📖' : '🎬')}</div>
+  <div class="grid" style="grid-template-columns:1.6fr 1fr;gap:22px;margin-top:22px;align-items:start">
+    <div class="card pad">
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="tag ${isArticle ? 'tag-purple' : 'tag-blue'}">${isArticle ? '图文课程' : '视频课程'}</span>
+        <span class="tag tag-gray">${c.valid_days > 0 ? `购买后 ${c.valid_days} 天有效` : '永久有效'}</span>
+        <span class="tag tag-green">${trialText}</span>
+        ${c.skill ? `<a class="tag tag-yellow" href="/skill/${encodeURIComponent(c.skill.slug)}">🔌 ${SL.esc(c.skill.name)}</a>` : ''}
+      </div>
+      <h1 style="margin:0 0 10px;font-size:28px">${SL.esc(c.title)}</h1>
+      <div class="muted small" style="margin-bottom:16px">共 ${c.chapters.length} 节${!isArticle && c.total_duration_sec ? ` · 总时长 ${SL.fmtDur(c.total_duration_sec)}` : ''}</div>
+      <div class="md">${SL.md(c.intro || '暂无介绍')}</div>
+    </div>
+    <div class="card pad">
+      ${action}
+      <div class="stack" style="margin-top:16px">
+        <div class="kv"><span class="k">课程类型</span><span>${isArticle ? '图文' : '视频（MP4）'}</span></div>
+        <div class="kv"><span class="k">有效期</span><span>${c.valid_days > 0 ? c.valid_days + ' 天' : '永久'}</span></div>
+        <div class="kv"><span class="k">试看</span><span>${trialText}</span></div>
+        <div class="kv"><span class="k">章节数</span><span>${c.chapters.length}</span></div>
+      </div>
+      <p class="muted small" style="margin-top:14px">购买后立即开通；已购同学可在「我的课程」随时回看。视频地址由服务端鉴权动态下发，未购无法获取。</p>
+    </div>
+  </div>
+  <section class="section">
+    <div class="section-head"><h2>课程目录</h2></div>
+    <div class="card">${chapters}</div>
+  </section>
+  ${related}`;
+
+  const buyBtn = document.getElementById('buy-btn');
+  if (buyBtn) buyBtn.onclick = async () => {
+    if (!SL.user) { SL.goLogin(); return; }
+    buyBtn.disabled = true; buyBtn.textContent = '正在创建订单…';
+    try {
+      const o = await SL.api('/api/orders', { method: 'POST', body: { course_id: c.id } });
+      if (o.status === 1) { SL.toast('已开通，正在进入学习', 'ok'); setTimeout(() => (location.href = `/learn/${c.id}`), 600); return; }
+      const mock = (SL.site && SL.site.pay_mock) || false;
+      if (mock) { location.href = `/pay/mock?order_no=${encodeURIComponent(o.order_no)}`; return; }
+      location.href = `/pay/mock?order_no=${encodeURIComponent(o.order_no)}`;
+    } catch (e) {
+      SL.toast(e.message, 'err');
+      if (e.code === 'already_purchased') setTimeout(() => location.reload(), 800);
+      buyBtn.disabled = false; buyBtn.textContent = c.price_cents > 0 ? '立即购买' : '免费领取';
+    }
+  };
+});
+</script>
+</body>
+</html>

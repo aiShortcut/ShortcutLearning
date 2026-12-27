@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>资源详情 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:260px"></div></div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const id = location.pathname.split('/').pop();
+  const box = document.getElementById('page');
+  let r;
+  try { r = await SL.api(`/api/resources/${id}`); }
+  catch (e) { box.innerHTML = `<div class="empty card"><h3>资源不存在</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn btn-primary" href="/resources">返回资源库</a></div>`; return; }
+  document.title = `${r.title} · 资源库 · ShortcutLearning`;
+
+  function render() {
+    let action = '';
+    if (r.unlocked) action = `<button class="btn btn-pink btn-lg" id="dl-btn">⬇ 下载资源</button><div class="muted small" style="margin-top:8px">已解锁 · 下载链接 60 秒内有效</div>`;
+    else if (!SL.user) action = `<a class="btn btn-primary btn-lg" href="/login?next=${encodeURIComponent(location.pathname)}">登录后解锁</a>`;
+    else if (r.price_beans > 0) action = `<div class="price-big beans">${r.price_beans} 效率豆</div>
+      <button class="btn btn-pink btn-lg" id="unlock-btn">用 ${r.price_beans} 效率豆解锁</button>
+      <div class="muted small" style="margin-top:8px">当前余额：${r.beans_balance} 豆 · 一次解锁永久可下载</div>`;
+    else action = `<div class="price-big free">免费</div><button class="btn btn-pink btn-lg" id="unlock-btn">免费领取</button>`;
+
+    box.innerHTML = `<div class="cover-banner">${SL.coverHtml(r.cover, '📦')}</div>
+      <div class="grid" style="grid-template-columns:1.6fr 1fr;gap:22px;margin-top:22px;align-items:start">
+        <div class="card pad">
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <span class="tag tag-orange">${SL.esc((r.file_ext || 'FILE').toUpperCase())}</span>
+            <span class="tag tag-gray">${SL.fmtSize(r.file_size)}</span>
+            <span class="tag tag-gray">已下载 ${r.download_count || 0} 次</span>
+            ${r.unlocked ? '<span class="tag tag-green">已解锁</span>' : ''}
+          </div>
+          <h1 style="margin:0 0 14px;font-size:28px">${SL.esc(r.title)}</h1>
+          <div class="md">${SL.md(r.description || '暂无描述')}</div>
+          <div class="row" style="gap:8px;margin-top:18px;flex-wrap:wrap">
+            ${r.skill ? `<a class="tag tag-yellow" href="/skill/${encodeURIComponent(r.skill.slug)}">🔌 关联技能包：${SL.esc(r.skill.name)}</a>` : ''}
+            ${r.course ? `<a class="tag tag-blue" href="/course/${r.course.id}">🎬 关联课程：${SL.esc(r.course.title)}（已购课程可免费下载）</a>` : ''}
+          </div>
+        </div>
+        <div class="card pad">${action}
+          <p class="muted small" style="margin-top:14px">效率豆可通过注册赠送、每日签到获得，不支持充值 / 提现 / 转赠。</p>
+          <a class="btn btn-sm" href="/resources" style="margin-top:6px">← 返回资源库</a>
+        </div>
+      </div>`;
+
+    const dl = document.getElementById('dl-btn');
+    if (dl) dl.onclick = async () => {
+      dl.disabled = true;
+      try {
+        const d = await SL.api(`/api/resources/${r.id}/download-url`, { method: 'POST' });
+        const a = document.createElement('a'); a.href = d.url; a.download = d.file_name || ''; document.body.appendChild(a); a.click(); a.remove();
+        SL.toast('已开始下载', 'ok'); dl.disabled = false;
+      } catch (e) { SL.toast(e.message, 'err'); dl.disabled = false; }
+    };
+    const ub = document.getElementById('unlock-btn');
+    if (ub) ub.onclick = async () => {
+      if (r.price_beans > 0) {
+        const ok = await SL.confirm('解锁资源', `将消耗 <b class="beans-text">${r.price_beans} 效率豆</b> 永久解锁《${SL.esc(r.title)}》，确认继续？`, '确认解锁');
+        if (!ok) return;
+      }
+      ub.disabled = true;
+      try {
+        const res = await SL.api(`/api/resources/${r.id}/unlock`, { method: 'POST' });
+        SL.toast(res.cost > 0 ? `解锁成功，消耗 ${res.cost} 效率豆` : '已解锁', 'ok');
+        await SL.mountHeader();
+        r = await SL.api(`/api/resources/${r.id}`);
+        render();
+      } catch (e) {
+        SL.toast(e.message, 'err'); ub.disabled = false;
+        if (e.code === 'beans_insufficient') { SL.modal(`<h3>效率豆不足</h3><div class="muted">还差 <b>${e.data.shortfall || ''}</b> 豆，去签到领豆吧。</div><div class="actions"><a class="btn btn-yellow" href="/me">去签到</a><button class="btn" onclick="this.closest('.modal-mask').remove()">知道了</button></div>`); }
+      }
+    };
+  }
+  render();
+});
+</script>
+</body>
+</html>

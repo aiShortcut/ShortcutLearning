@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>个人中心 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:200px"></div></div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const box = document.getElementById('page');
+  let ov;
+  try { ov = await SL.api('/api/me/overview'); }
+  catch (e) { if (e.status === 401) { location.href = `/login?next=${encodeURIComponent('/me')}`; return; } box.innerHTML = `<div class="empty card">${SL.esc(e.message)}</div>`; return; }
+  const u = ov.user, st = ov.checkin || {};
+  document.title = '个人中心 · ShortcutLearning';
+  const STATUS = { 0: ['待支付', 'tag-yellow'], 1: ['已支付', 'tag-green'], 2: ['已退款', 'tag-gray'], 3: ['已关闭', 'tag-gray'] };
+  const BIZ = { register: '注册赠送', checkin: '每日签到', resource_unlock: '解锁资源', skill_unlock: '解锁技能包', admin_adjust: '管理员调整' };
+
+  box.innerHTML = `
+  <div class="card pad" style="margin-bottom:18px">
+    <div class="row between" style="flex-wrap:wrap;gap:14px">
+      <div class="row" style="gap:14px">
+        <span class="avatar" style="width:56px;height:56px;font-size:24px">${SL.esc((u.nickname || '学')[0])}</span>
+        <div><div style="font-size:20px;font-weight:800">${SL.esc(u.nickname)} ${u.role === 'admin' ? '<span class="tag tag-purple">管理员</span>' : '<span class="tag tag-gray">学员</span>'}</div>
+          <div class="muted small">手机：${SL.esc(u.phone || '未绑定')} · 账号由 ShortcutSSO 统一登录</div></div>
+      </div>
+      <div class="row" style="gap:28px;flex-wrap:wrap">
+        <div class="stat-big"><b class="beans-text">${u.beans}</b><span>效率豆余额</span></div>
+        <div class="stat-big"><b>${ov.stats.courses}</b><span>已购课程</span></div>
+        <div class="stat-big"><b>${ov.stats.resources}</b><span>已解锁资源</span></div>
+        <div class="stat-big"><b>${ov.stats.skills}</b><span>已解锁技能包</span></div>
+      </div>
+    </div>
+    <div class="row between" style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);flex-wrap:wrap;gap:10px">
+      <div>${st.checked_in_today ? `✅ 今日已签到 · 已连签 <b>${st.streak || 0}</b> 天` : `📅 今日签到可领 <b>+${st.reward_today || 0}</b> 效率豆${st.streak ? ` · 已连签 ${st.streak} 天` : ''}`}</div>
+      <div class="row">
+        <button class="btn btn-yellow btn-sm" id="ck-btn" ${st.checked_in_today ? 'disabled' : ''}>${st.checked_in_today ? '已签到' : '立即签到'}</button>
+        ${u.role === 'admin' ? '<a class="btn btn-sm btn-primary" href="/admin">进入后台管理</a>' : ''}
+        <button class="btn btn-sm" id="logout-btn">退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-t="courses">我的课程</button>
+    <button class="tab" data-t="orders">我的订单</button>
+    <button class="tab" data-t="resources">我的资源</button>
+    <button class="tab" data-t="skills">我的技能包</button>
+    <button class="tab" data-t="beans">效率豆明细</button>
+  </div>
+  <div id="panel" style="margin-top:16px"></div>`;
+
+  const panel = document.getElementById('panel');
+  let ordersCache = null, beansCache = null;
+
+  function tabCourses() {
+    const list = ov.courses;
+    panel.innerHTML = list.length ? `<div class="grid grid-3">${list.map((c) => `
+      <div class="card c-card" style="cursor:default">
+        <div class="c-cover">${SL.coverHtml(c.cover, c.type === 'article' ? '📖' : '🎬')}
+          <div class="badge"><span class="tag ${c.type === 'article' ? 'tag-purple' : 'tag-blue'}">${c.type === 'article' ? '图文' : '视频'}</span>${c.expired ? '<span class="tag tag-orange">已过期</span>' : '<span class="tag tag-green">学习中</span>'}</div></div>
+        <div class="c-body">
+          <div class="c-title">${SL.esc(c.title)}</div>
+          <div class="muted small">${c.expired ? `有效期至 ${SL.dateOnly(c.expires_at)} 已过期` : (c.expires_at ? `有效期至 ${SL.dateOnly(c.expires_at)}` : '永久有效')} · 已学 ${c.completed_chapters}/${c.chapters} 节</div>
+          <div class="progress"><i style="width:${c.percent}%"></i></div>
+          <div class="row between" style="margin-top:10px">
+            <span class="muted small">进度 ${c.percent}%</span>
+            <a class="btn btn-sm btn-primary" href="/learn/${c.id}">去学习</a></div>
+        </div></div>`).join('')}</div>`
+      : `<div class="empty card"><div style="font-size:36px">🎒</div><h3>还没有购买课程</h3><a class="btn btn-pink" href="/courses">去选课</a></div>`;
+  }
+
+  async function tabOrders() {
+    panel.innerHTML = SL.skeletonGrid(2);
+    if (!ordersCache) ordersCache = await SL.api('/api/me/orders');
+    const list = ordersCache.items;
+    if (!list.length) { panel.innerHTML = `<div class="empty card"><h3>还没有订单</h3><a class="btn btn-pink" href="/courses">去选课</a></div>`; return; }
+    panel.innerHTML = `<div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>课程</th><th>金额</th><th>状态</th><th>下单时间</th><th>支付时间</th><th>订单号</th><th>操作</th></tr></thead><tbody>
+      ${list.map((o) => { const [txt, cls] = STATUS[o.status] || ['未知', 'tag-gray'];
+        let ops = '';
+        if (o.status === 0 && o.is_latest) ops = `<a class="btn btn-sm btn-pink" href="/pay/mock?order_no=${encodeURIComponent(o.order_no)}">去支付</a> <button class="btn btn-sm" data-close="${SL.esc(o.order_no)}">关闭</button>`;
+        else if (o.status === 1) ops = `<a class="btn btn-sm" href="/learn/${o.course_id}">去学习</a>`;
+        else ops = '<span class="muted small">-</span>';
+        return `<tr><td>${o.course ? `<a href="/course/${o.course.id}">${SL.esc(o.course.title)}</a>` : '课程已删除'}${o.is_latest ? '' : ' <span class="tag tag-gray">历史</span>'}</td>
+          <td>${SL.money(o.amount_cents)}</td><td><span class="tag ${cls}">${txt}</span></td><td>${SL.fmtTime(o.created_at)}</td><td>${o.paid_at ? SL.fmtTime(o.paid_at) : '-'}</td>
+          <td><span class="mono small">${SL.esc(o.order_no)}</span></td><td>${ops}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+    panel.querySelectorAll('[data-close]').forEach((b) => b.onclick = async () => {
+      if (!(await SL.confirm('关闭订单', '关闭后该待支付订单失效，可重新下单。'))) return;
+      try { await SL.api(`/api/orders/${b.dataset.close}/close`, { method: 'POST' }); SL.toast('订单已关闭', 'ok'); ordersCache = null; tabOrders(); } catch (e) { SL.toast(e.message, 'err'); }
+    });
+  }
+
+  function tabResources() {
+    const list = ov.resources;
+    panel.innerHTML = list.length ? `<div class="card">${list.map((r) => `
+      <div class="chapter-item"><span class="tag tag-orange">${SL.esc((r.file_ext || 'FILE').toUpperCase())}</span>
+        <span class="ttl"><a href="/resource/${r.id}">${SL.esc(r.title)}</a></span>
+        <span class="muted small">${SL.fmtSize(r.file_size)} · 解锁于 ${SL.fmtTime(r.unlocked_at)}</span>
+        ${r.status !== 'on' ? '<span class="tag tag-gray">已下架</span>' : `<button class="btn btn-sm btn-primary" data-dl="${r.id}">下载</button>`}</div>`).join('')}</div>`
+      : `<div class="empty card"><h3>还没有解锁资源</h3><a class="btn btn-pink" href="/resources">去资源库看看</a></div>`;
+    panel.querySelectorAll('[data-dl]').forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try { const d = await SL.api(`/api/resources/${b.dataset.dl}/download-url`, { method: 'POST' });
+        const a = document.createElement('a'); a.href = d.url; a.download = d.file_name || ''; document.body.appendChild(a); a.click(); a.remove(); }
+      catch (e) { SL.toast(e.message, 'err'); }
+      b.disabled = false;
+    });
+  }
+
+  function tabSkills() {
+    const list = ov.skills;
+    panel.innerHTML = list.length ? `<div class="grid grid-3">${list.map((s) => `
+      <a class="card s-card" href="/skill/${encodeURIComponent(s.slug)}">
+        <div class="s-head"><div class="s-icon" style="background:${SL.esc(s.color || '#DCEBFF')}">${s.icon ? `<img src="${SL.esc(s.icon)}" alt="">` : SL.esc((s.name || '技')[0])}</div>
+          <div><div class="s-name">${SL.esc(s.name)}</div><div class="muted small">${s.version ? 'v' + SL.esc(s.version) : ''} · 解锁于 ${SL.fmtTime(s.unlocked_at)}</div></div></div>
+        <div class="s-summary">${SL.esc(s.summary || '')}</div>
+        <div class="s-foot"><span class="tag tag-yellow">${s.beans_cost > 0 ? s.beans_cost + ' 豆解锁' : '免费获取'}</span><span class="muted">去查看 →</span></div></a>`).join('')}</div>`
+      : `<div class="empty card"><h3>还没有解锁付费技能包</h3><a class="btn btn-pink" href="/skills">去逛 Agent 技能包</a></div>`;
+  }
+
+  async function tabBeans() {
+    panel.innerHTML = SL.skeletonGrid(1);
+    if (!beansCache) beansCache = await SL.api('/api/me/beans?limit=50');
+    const list = beansCache.items;
+    panel.innerHTML = `<div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>时间</th><th>类型</th><th>变动</th><th>变动后余额</th><th>备注</th></tr></thead><tbody>
+      ${list.length ? list.map((b) => `<tr><td>${SL.fmtTime(b.created_at)}</td><td>${BIZ[b.biz_type] || SL.esc(b.biz_type)}</td>
+        <td class="${b.delta >= 0 ? 'beans-plus' : 'beans-minus'}"><b>${b.delta >= 0 ? '+' : ''}${b.delta}</b></td><td>${b.balance_after}</td><td class="muted">${SL.esc(b.remark || '')}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="muted center">暂无明细</td></tr>'}
+      </tbody></table></div>`;
+  }
+
+  const TABS = { courses: tabCourses, orders: tabOrders, resources: tabResources, skills: tabSkills, beans: tabBeans };
+  document.getElementById('tabs').onclick = (e) => {
+    const b = e.target.closest('.tab'); if (!b) return;
+    document.querySelectorAll('#tabs .tab').forEach((x) => x.classList.toggle('active', x === b));
+    TABS[b.dataset.t]();
+  };
+  document.getElementById('ck-btn').onclick = async () => {
+    try { const r = await SL.api('/api/checkin', { method: 'POST' }); SL.toast(r.message, r.already ? '' : 'ok'); await SL.mountHeader(); location.reload(); } catch (e) { SL.toast(e.message, 'err'); }
+  };
+  document.getElementById('logout-btn').onclick = SL.logout;
+  tabCourses();
+});
+</script>
+</body>
+</html>

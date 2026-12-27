@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShortcutLearning · 学快捷键 · 玩 Agent 技能包</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+
+<div class="container">
+  <section class="hero">
+    <div class="kicker">⚡ 快捷键知识付费 · Agent 技能包展示</div>
+    <h1>把快捷键练成<mark>肌肉记忆</mark><br>把 Agent 技能包用明白</h1>
+    <p class="sub" id="hero-tagline">视频 + 图文课程讲透每一个快捷键；Agent 技能包免费看、部分用效率豆解锁；签到还能领效率豆换资源。</p>
+    <div class="hero-actions">
+      <a class="btn btn-pink" href="/courses">开始学课程 →</a>
+      <a class="btn btn-primary" href="/skills">逛 Agent 技能包</a>
+      <a class="btn" href="/resources">资源库</a>
+    </div>
+    <div class="hero-stats">
+      <div class="st"><b id="st-courses">-</b><span>门课程</span></div>
+      <div class="st"><b id="st-skills">-</b><span>个 Agent 技能包</span></div>
+      <div class="st"><b id="st-resources">-</b><span>份资源</span></div>
+      <div class="st"><b id="st-learners">-</b><span>位学员</span></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="card pad-sm" id="checkin-card"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>🔌 Agent 技能包</h2><a class="more" href="/skills">查看全部 →</a></div>
+    <div id="skills-grid" class="grid grid-4"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>🎬 热门课程</h2><a class="more" href="/courses">查看全部 →</a></div>
+    <div id="courses-grid" class="grid grid-4"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>📦 效率豆资源库</h2><a class="more" href="/resources">查看全部 →</a></div>
+    <div id="resources-grid" class="grid grid-4"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>怎么玩</h2></div>
+    <div class="grid grid-3">
+      <div class="card pad"><div class="kicker"><span class="tag tag-yellow">01 注册送豆</span></div><h3>ShortcutSSO 一键登录</h3><p class="muted small">用 ShortcutSSO 账号登录，首次注册立得效率豆，全站通用。</p></div>
+      <div class="card pad"><div class="kicker"><span class="tag tag-green">02 签到攒豆</span></div><h3>每天点一下签到</h3><p class="muted small">每日签到领效率豆，连续签到还有加成（按站点配置开启）。</p></div>
+      <div class="card pad"><div class="kicker"><span class="tag tag-pink">03 学课 / 解锁</span></div><h3>买课学习，或用豆解锁技能包与资源</h3><p class="muted small">视频课试看前几分钟、图文课试读前面章节；免费技能包直接看，付费技能包用效率豆一次解锁。</p></div>
+    </div>
+  </section>
+</div>
+
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const grids = { s: document.getElementById('skills-grid'), c: document.getElementById('courses-grid'), r: document.getElementById('resources-grid') };
+  grids.s.innerHTML = SL.skeletonGrid(4); grids.c.innerHTML = SL.skeletonGrid(4); grids.r.innerHTML = SL.skeletonGrid(4);
+  SL.api('/api/stats').then((s) => {
+    document.getElementById('st-courses').textContent = s.courses;
+    document.getElementById('st-skills').textContent = s.skills;
+    document.getElementById('st-resources').textContent = s.resources;
+    document.getElementById('st-learners').textContent = s.learners;
+  }).catch(() => {});
+  const [skills, courses, resources] = await Promise.all([
+    SL.api('/api/skills').catch(() => ({ items: [] })),
+    SL.api('/api/courses?page_size=4').catch(() => ({ items: [] })),
+    SL.api('/api/resources?page_size=4').catch(() => ({ items: [] })),
+  ]);
+  grids.s.innerHTML = skills.items.length ? skills.items.slice(0, 4).map(SL.skillCard).join('') : '<div class="empty card">还没有技能包，敬请期待</div>';
+  grids.c.innerHTML = courses.items.length ? courses.items.map(SL.courseCard).join('') : '<div class="empty card">还没有课程，敬请期待</div>';
+  grids.r.innerHTML = resources.items.length ? resources.items.map(SL.resourceCard).join('') : '<div class="empty card">还没有资源，敬请期待</div>';
+
+  // 签到卡片
+  const u = await SL.loadMe();
+  const card = document.getElementById('checkin-card');
+  const site = SL.site || {};
+  if (u) {
+    const st = SL.checkin || { checked_in_today: false, streak: 0, reward_today: 0 };
+    card.innerHTML = `<div class="row between">
+      <div class="bean-rule"><span class="beans-pill"><span class="dot"></span>${u.beans} 效率豆</span>
+        <span>${st.checked_in_today ? '今日已签到 ✅' : `今日签到可领 <b>+${st.reward_today}</b> 效率豆`}${st.streak ? ` · 连签 ${st.streak} 天` : ''}</span></div>
+      <button class="btn btn-yellow btn-sm" id="ck-btn" ${st.checked_in_today ? 'disabled' : ''}>${st.checked_in_today ? '已签到' : '立即签到'}</button></div>`;
+    const b = document.getElementById('ck-btn');
+    if (b) b.onclick = async () => {
+      try { const r = await SL.api('/api/checkin', { method: 'POST' }); SL.toast(r.message, r.already ? '' : 'ok'); await SL.mountHeader(); location.reload(); }
+      catch (e) { SL.toast(e.message, 'err'); }
+    };
+  } else {
+    card.innerHTML = `<div class="row between"><div class="bean-rule">🎁 新用户注册即送 <b>${site.register_bonus_beans || 0}</b> 效率豆，每日签到再领 <b>${site.checkin_bonus_beans || 0}</b> 豆</div>
+      <a class="btn btn-yellow btn-sm" href="/login?next=/">登录 / 注册</a></div>`;
+  }
+});
+</script>
+</body>
+</html>

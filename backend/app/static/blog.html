@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>博客 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:26px">
+  <div class="section-head"><h2>📝 博客</h2><span class="muted small" id="total"></span></div>
+  <div class="notice" style="margin-bottom:16px">快捷键效率方法、Agent 技能包玩法、产品更新与幕后思考，都在这里。</div>
+  <div class="search-bar">
+    <input class="input" id="q" placeholder="搜索文章标题 / 摘要 / 标签" style="max-width:300px">
+    <div class="chips" id="tags"></div>
+  </div>
+  <div id="grid" class="grid grid-3"></div>
+  <div style="display:flex;justify-content:center;margin-top:20px"><button class="btn" id="more" style="display:none">加载更多</button></div>
+</div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  let q = '', tag = decodeURIComponent(SL.qs('tag') || ''), page = 1, total = 0, items = [];
+  const grid = document.getElementById('grid');
+  const more = document.getElementById('more');
+  function render() {
+    document.getElementById('total').textContent = `共 ${total} 篇文章`;
+    grid.innerHTML = items.length ? items.map((p, i) => SL.postCard(p)).join('')
+      : '<div class="empty card" style="grid-column:1/-1"><div class="big">📝</div>还没有找到文章</div>';
+    more.style.display = items.length < total ? '' : 'none';
+    more.textContent = `加载更多（还有 ${total - items.length} 篇）`;
+  }
+  async function load(reset) {
+    if (reset) { page = 1; items = []; grid.innerHTML = SL.skeletonGrid(6); }
+    try {
+      const data = await SL.api(`/api/blog/posts?page=${page}&page_size=9&q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}`);
+      items = reset ? data.items : items.concat(data.items); total = data.total;
+      if (reset) document.getElementById('tags').innerHTML = ['', ...(data.tags || [])].map((t) => `<button class="chip ${t === tag ? 'active' : ''}" data-tag="${SL.esc(t)}">${t ? SL.esc(t) : '全部'}</button>`).join('');
+      render();
+    } catch (e) { grid.innerHTML = `<div class="empty card" style="grid-column:1/-1">${SL.esc(e.message)}</div>`; }
+  }
+  document.getElementById('tags').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    tag = b.dataset.tag;
+    document.querySelectorAll('#tags .chip').forEach((x) => x.classList.toggle('active', x === b));
+    load(true);
+  };
+  let timer; document.getElementById('q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { q = e.target.value.trim(); load(true); }, 250); };
+  more.onclick = () => { page += 1; more.disabled = true; load(false).finally(() => { more.disabled = false; }); };
+  load(true);
+});
+</script>
+</body>
+</html>

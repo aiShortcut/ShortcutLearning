@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>收银台 · ShortcutLearning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%23111318%27/%3E%3Ctext x=%2750%27 y=%2772%27 font-size=%2762%27 text-anchor=%27middle%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/app.css?v=20261227g">
+<script src="/assets/app.js?v=20261227g"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:40px;max-width:520px">
+  <div class="card pad" id="pay-box" style="padding:30px"><div class="skeleton" style="height:180px"></div></div>
+</div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const orderNo = SL.qs('order_no') || '';
+  const box = document.getElementById('pay-box');
+  if (!orderNo) { box.innerHTML = '<div class="empty"><h3>缺少订单号</h3><a class="btn" href="/courses">返回课程列表</a></div>'; return; }
+  const u = await SL.loadMe();
+  if (!u) { location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+  let mock = false;
+  try { const site = await SL.api('/api/site'); mock = !!site.pay_mock; } catch (e) {}
+  let order = null, timer = null, polling = null;
+
+  function stop() { if (polling) { clearInterval(polling); polling = null; } if (timer) { clearInterval(timer); timer = null; } }
+
+  function render() {
+    const course = order.course || {};
+    if (order.status === 1) {
+      stop();
+      box.innerHTML = `<div class="center"><div style="font-size:48px">🎉</div><h2 style="margin:8px 0">支付成功，课程已开通</h2>
+        <p class="muted">《${SL.esc(course.title || '')}》已经加入「我的课程」</p>
+        <div class="row" style="justify-content:center"><a class="btn btn-pink btn-lg" href="/learn/${order.course_id}">立即去学习 →</a><a class="btn" href="/me">我的课程</a></div></div>`;
+      setTimeout(() => { if (document.querySelector('a[href^="/learn/"]')) location.href = `/learn/${order.course_id}`; }, 1500);
+      return;
+    }
+    if (order.status === 3 || order.status === 2) {
+      stop();
+      box.innerHTML = `<div class="center"><div style="font-size:40px">⌛</div><h2>订单${order.status === 2 ? '已退款' : '已关闭'}</h2><p class="muted">请重新下单</p>
+        <a class="btn btn-pink" href="/course/${order.course_id}">返回课程重新购买</a></div>`;
+      return;
+    }
+    box.innerHTML = `
+      <div class="row between" style="margin-bottom:6px"><span class="tag tag-yellow">待支付</span><span class="muted small mono">${SL.esc(order.order_no)}</span></div>
+      <h2 style="margin:8px 0 4px">${SL.esc(course.title || '课程订单')}</h2>
+      <div class="price-big" style="margin:14px 0">${SL.money(order.amount_cents)}</div>
+      <div class="kv"><span class="k">剩余支付时间</span><span id="countdown">--</span></div>
+      <div class="kv"><span class="k">订单创建时间</span><span>${SL.fmtTime(order.created_at)}</span></div>
+      <div class="notice ${mock ? 'ok' : ''}" style="margin:16px 0">${mock
+        ? '当前为 <b>模拟支付模式</b>（SL_PAY_MOCK=true）：点击下方按钮模拟微信支付回调成功，用于开发联调。正式上线前请配置微信支付商户参数并关闭模拟模式。'
+        : `请使用微信扫描下方支付链接对应的二维码完成支付（Native 支付）。<div class="mono small" style="word-break:break-all;margin-top:6px">${SL.esc(order.code_url || '')}</div>`}</div>
+      ${mock ? '<button class="btn btn-pink btn-lg btn-block" id="mock-pay">模拟支付成功（测试）</button>' : ''}
+      <div class="row" style="margin-top:12px;justify-content:center">
+        <button class="btn" id="close-btn">取消订单</button><a class="btn" href="/course/${order.course_id}">返回课程</a></div>`;
+
+    const mp = document.getElementById('mock-pay');
+    if (mp) mp.onclick = async () => {
+      mp.disabled = true; mp.textContent = '支付处理中…';
+      try { await SL.api(`/api/pay/mock/${order.order_no}`, { method: 'POST' }); await refresh(); }
+      catch (e) { SL.toast(e.message, 'err'); mp.disabled = false; mp.textContent = '模拟支付成功（测试）'; }
+    };
+    const cb = document.getElementById('close-btn');
+    if (cb) cb.onclick = async () => {
+      if (!(await SL.confirm('取消订单', '取消后订单将关闭，可随时重新下单。'))) return;
+      try { await SL.api(`/api/orders/${order.order_no}/close`, { method: 'POST' }); await refresh(); } catch (e) { SL.toast(e.message, 'err'); }
+    };
+    startCountdown();
+  }
+
+  function startCountdown() {
+    if (timer) clearInterval(timer);
+    const end = new Date(order.expires_at).getTime();
+    const tick = () => {
+      const left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+      const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
+      const el = document.getElementById('countdown');
+      if (el) el.textContent = left > 0 ? `${h} 小时 ${String(m).padStart(2, '0')} 分 ${String(s).padStart(2, '0')} 秒` : '已超时，订单将自动关闭';
+    };
+    tick(); timer = setInterval(tick, 1000);
+  }
+
+  async function refresh() {
+    try { order = await SL.api(`/api/orders/${orderNo}`); render(); if (order.status === 0) startPolling(); }
+    catch (e) { stop(); box.innerHTML = `<div class="empty"><h3>${SL.esc(e.message)}</h3><a class="btn" href="/courses">返回课程列表</a></div>`; }
+  }
+  function startPolling() {
+    if (polling) return;
+    // 以服务端订单状态为唯一开通依据：轮询到已支付才跳转
+    polling = setInterval(async () => { try { const o = await SL.api(`/api/orders/${orderNo}`); if (o.status !== order.status) { order = o; render(); } } catch (e) {} }, 2000);
+  }
+  await refresh();
+});
+</script>
+</body>
+</html>
