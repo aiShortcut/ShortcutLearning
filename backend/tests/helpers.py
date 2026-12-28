@@ -35,7 +35,8 @@ def make_mp4(duration_sec: int = 100, timescale: int = 1000, mdat_size: int = 50
     return ftyp + mdat + moov
 
 
-def sso_login(client, monkeypatch, sub: str = "sso-user-1", phone: str = "13800000001", name: str = "测试学员"):
+def sso_login(client, monkeypatch, sub: str = "sso-user-1", phone: str = "13800000001", name: str = "测试学员",
+              picture: str | None = None):
     """走完整 /api/auth/login → /api/auth/callback，只把 SSO 换令牌与 userinfo 打桩。"""
     resp = client.get("/api/auth/login?next=/me", follow_redirects=False)
     assert resp.status_code == 302, resp.text
@@ -43,9 +44,10 @@ def sso_login(client, monkeypatch, sub: str = "sso-user-1", phone: str = "138000
     assert loc.startswith("http://127.0.0.1:8100/oauth/authorize") or "/oauth/authorize" in loc
     state = parse_qs(urlparse(loc).query)["state"][0]
     monkeypatch.setattr(sso_mod, "exchange_code", lambda code, verifier: {"access_token": "at_test"})
-    monkeypatch.setattr(
-        sso_mod, "fetch_userinfo", lambda token: {"sub": sub, "phone_number": phone, "name": name}
-    )
+    info = {"sub": sub, "phone_number": phone, "name": name}
+    if picture is not None:
+        info["picture"] = picture
+    monkeypatch.setattr(sso_mod, "fetch_userinfo", lambda token: info)
     r = client.get(f"/api/auth/callback?code=test-code&state={state}", follow_redirects=False)
     assert r.status_code == 302, r.text
     assert r.headers["location"] == "/me"

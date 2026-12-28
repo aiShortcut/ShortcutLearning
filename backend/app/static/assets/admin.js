@@ -14,23 +14,68 @@
   const BIZ = { register: '注册赠送', checkin: '每日签到', resource_unlock: '解锁资源', skill_unlock: '解锁技能包', admin_adjust: '管理员调整' };
   const ROLE = { admin: '管理员', user: '学员' };
 
+  /* 左侧导航：平铺一级菜单（不分组） */
   const NAV = [
-    { group: '运营', items: [['overview', '📊 概览'], ['courses', '📚 课程管理'], ['resources', '📦 资源管理'], ['skills', '🔌 技能包'], ['posts', '📝 博客文章'], ['projects', '🧭 项目生态']] },
-    { group: '交易与用户', items: [['orders', '🧾 订单管理'], ['users', '👥 学员管理'], ['beans', '🫘 效率豆']] },
-    { group: '系统', items: [['settings', '⚙️ 站点设置']] },
+    ['overview', '📊 概览'], ['courses', '📚 课程管理'], ['resources', '📦 资源管理'],
+    ['skills', '🔌 技能包'], ['posts', '📝 博客文章'], ['projects', '🧭 项目生态'],
+    ['orders', '🧾 订单管理'], ['users', '👥 用户管理'], ['beans', '🫘 效率豆'],
+    ['settings', '⚙️ 站点设置'],
   ];
 
   function shell(active) {
     root.innerHTML = `<div class="admin-shell">
       <aside class="admin-side">
-        <a class="brand" href="/" title="返回前台"><span class="logo">⚡</span>ShortcutLearning</a>
-        ${NAV.map((g) => `<div class="grp">${g.group}</div>` + g.items.map(([k, label]) => `<a class="nav-item ${active === k ? 'active' : ''}" href="#/${k}">${label}</a>`).join('')).join('')}
-        <div style="margin-top:auto;padding:12px 10px 0;border-top:1px dashed var(--line)">
-          <div class="small muted" style="margin-bottom:8px">${esc(state.me.nickname)} · 管理员</div>
-          <a class="btn btn-sm btn-block" href="/">← 返回前台</a>
+        <a class="brand" href="/" title="返回前台"><span class="logo"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></span>ShortcutLearning</a>
+        ${NAV.map(([k, label]) => `<a class="nav-item ${active === k ? 'active' : ''}" href="#/${k}">${label}</a>`).join('')}
+        <div class="admin-me" id="admin-me">
+          <div class="admin-me-menu hidden" id="admin-me-menu" role="menu">
+            <a role="menuitem" href="/"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>返回前台</a>
+            <button role="menuitem" type="button" class="admin-me-logout" id="admin-logout"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h3.5"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/></svg>退出登录</button>
+          </div>
+          <button class="admin-me-btn" type="button" id="admin-me-toggle" aria-haspopup="menu" aria-expanded="false" title="账号菜单">
+            ${SL.avatarHtml(state.me, 'admin-me-avatar')}
+            <div class="admin-me-txt">
+              <div class="admin-me-name" title="${esc(state.me.nickname)}">${esc(state.me.nickname)}</div>
+              <div class="admin-me-role">管理员</div>
+            </div>
+            <span class="admin-me-caret" aria-hidden="true">▾</span>
+          </button>
         </div>
       </aside>
       <main class="admin-main" id="admin-view"></main></div>`;
+    /* 左下角管理员块：点击向上展开菜单（返回前台 / 退出登录），点空白或 Esc 收起。
+       shell() 每次切路由都会重建 DOM，文档级监听只绑一次，通过 id 取当前节点。 */
+    const meBox = document.getElementById('admin-me');
+    const meBtn = document.getElementById('admin-me-toggle');
+    const meMenu = document.getElementById('admin-me-menu');
+    if (meBtn && meMenu) {
+      meBtn.onclick = (e) => {
+        e.stopPropagation();
+        const willOpen = meMenu.classList.contains('hidden');
+        meMenu.classList.toggle('hidden', !willOpen);
+        meBox.classList.toggle('open', willOpen);
+        meBtn.setAttribute('aria-expanded', String(willOpen));
+      };
+    }
+    if (!shell._meDocBound) {
+      shell._meDocBound = true;
+      const closeMe = () => {
+        const box = document.getElementById('admin-me');
+        const menu = document.getElementById('admin-me-menu');
+        const btn = document.getElementById('admin-me-toggle');
+        if (!box || !menu) return;
+        menu.classList.add('hidden');
+        box.classList.remove('open');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      };
+      document.addEventListener('click', (e) => {
+        const box = document.getElementById('admin-me');
+        if (box && !box.contains(e.target)) closeMe();
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMe(); });
+    }
+    const lo = document.getElementById('admin-logout');
+    if (lo) lo.onclick = () => SL.logout();
     return document.getElementById('admin-view');
   }
   function top(title, sub, actions) {
@@ -642,7 +687,7 @@
         </div>
         <div class="panel"><div class="panel-head"><h3>手动调账</h3></div>
           <div class="form-grid">
-            <div class="field"><label class="req">用户 ID</label><input class="input" id="adj-uid" type="number" min="1" placeholder="在「学员管理」可查 ID"></div>
+            <div class="field"><label class="req">用户 ID</label><input class="input" id="adj-uid" type="number" min="1" placeholder="在「用户管理」可查 ID"></div>
             <div class="field"><label class="req">变动数量</label><input class="input" id="adj-delta" type="number" placeholder="正数=加豆，负数=扣豆"></div>
             <div class="field full"><label class="req">备注（必填，写入流水）</label><input class="input" id="adj-remark" maxlength="200" placeholder="如：活动奖励 / 客诉补偿"></div>
           </div>
@@ -756,7 +801,7 @@
   async function renderUsers(view) {
     const f = state.usersQ || (state.usersQ = { q: '', offset: 0 });
     const data = await SL.api(`/api/admin/users?limit=${PAGE_SIZE}&offset=${f.offset}` + (f.q ? `&q=${encodeURIComponent(f.q)}` : ''));
-    view.innerHTML = top('学员管理', '学员通过 ShortcutSSO 登录自动创建；禁用后将无法购买 / 解锁 / 学习') + `
+    view.innerHTML = top('用户管理', '用户通过 ShortcutSSO 登录自动创建；禁用后将无法购买 / 解锁 / 学习') + `
       <div class="panel"><div class="panel-head">
         <div class="row"><input class="input" id="us-q" placeholder="昵称 / 手机 / 邮箱 / SSO 主体" value="${esc(f.q)}" style="max-width:260px;padding:7px 10px"><button class="btn btn-sm" id="us-search">搜索</button></div>
         <span class="muted small">共 ${data.total} 人</span></div>

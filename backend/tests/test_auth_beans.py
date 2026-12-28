@@ -104,3 +104,46 @@ def test_admin_adjust_and_reconcile(client, monkeypatch, db):
     ledger = client.get(f"/api/admin/beans/ledger?user_id={uid}").json()
     assert ledger["total"] == 2 and ledger["items"][0]["biz_type"] == "admin_adjust"
     assert client.get("/api/admin/overview").json()["beans_issued"] == 200  # 两个用户各 50 注册豆 + 调账 100
+
+def test_sso_avatar_relative_path_normalized_and_proxied(client, monkeypatch, db):
+    """SSO 上传头像返回相对路径：拼成 SSO 绝对地址入库，并经 /api/media/avatar 同源代理 + 本地缓存。"""
+    from app.routers import media as media_router
+
+    sso_login(client, monkeypatch, sub="sub-av-1", phone="13800000011", name="头像甲",
+              picture="/assets/uploads/avatars/av1.png")
+    me = client.get("/api/auth/me").json()["user"]
+    assert me["avatar"] == "http://127.0.0.1:8100/assets/uploads/avatars/av1.png"
+    assert me["avatar_ver"]
+
+    calls = []
+
+    def fake_download(url):
+        calls.append(url)
+        return b"<svg xmlns='http://www.w3.org/2000/svg'/>", "svg"
+
+    monkeypatch.setattr(media_router, "_download_avatar", fake_download)
+    r1 = client.get(f"/api/media/avatar/{me['id']}")
+    assert r1.status_code == 200
+    assert r1.headers["content-type"].startswith("image/svg+xml")
+    assert r1.content.startswith(b"<svg")
+    # 第二次走本地缓存，不再回源
+    r2 = client.get(f"/api/media/avatar/{me['id']}")
+    assert r2.status_code == 200 and calls == [me["avatar"]]
+    # 换头像：回调重新同步，avatar 与版本号一起变化
+    client.post("/api/auth/logout")
+    sso_login(client, monkeypatch, sub="sub-av-1", phone="13800000011", name="头像甲",
+              picture="https://api.dicebear.com/11.x/bottts/svg?seed=x")
+    me2 = client.get("/api/auth/me").json()["user"]
+    assert me2["avatar"] == "https://api.dicebear.com/11.x/bottts/svg?seed=x"
+    assert me2["avatar_ver"] != me["avatar_ver"]
+
+
+def test_avatar_404_when_user_has_no_avatar(client, monkeypatch, db):
+    sso_login(client, monkeypatch, sub="sub-av-2", phone="13800000012", name="无头像")
+    uid = client.get("/api/auth/me").json()["user"]["id"]
+    assert client.get(f"/api/media/avatar/{uid}").status_code == 404
+    assert client.get("/api/media/avatar/999999").status_code == 404
+    # 非 http(s) 非法值不写入
+    client.post("/api/auth/logout")
+    sso_login(client, monkeypatch, sub="sub-av-2", phone="13800000012", name="无头像", picture="javascript:alert(1)")
+    assert client.get("/api/auth/me").json()["user"]["avatar"] == ""

@@ -6,6 +6,16 @@
 
   SL.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   SL.qs = (name) => new URLSearchParams(location.search).get(name);
+  /* 头像：有 SSO 同步来的头像就走同源代理 /api/media/avatar/{id}?v=版本号，图片盖在首字上；
+     无头像或加载失败（img 被 onerror 移除）时露出底下的昵称首字。 */
+  SL.avatarHtml = function (u, cls = '', style = '') {
+    const initial = SL.esc(((u && u.nickname) || '学').slice(0, 1));
+    const klass = ('avatar ' + (cls || '')).trim();
+    const st = style ? ` style="${style}"` : '';
+    if (!u || !u.id || !u.avatar) return `<span class="${klass}"${st}>${initial}</span>`;
+    const src = `/api/media/avatar/${u.id}?v=${encodeURIComponent(u.avatar_ver || '')}`;
+    return `<span class="${klass}"${st}>${initial}<img src="${src}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+  };
   SL.money = (cents) => (cents > 0 ? '¥' + (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2) : '免费');
   SL.fmtSize = (n) => {
     n = Number(n || 0);
@@ -144,7 +154,7 @@
         <button class="btn btn-sm ${signed ? '' : 'btn-yellow'}" id="hdr-checkin" ${signed ? 'disabled' : ''}>${signed ? '今日已签' : '签到领豆'}</button>
         <div class="user-menu" id="user-menu">
           <a class="user-chip" href="/me" title="个人中心">
-            <span class="avatar">${SL.esc((u.nickname || '学')[0])}</span><span>${SL.esc(u.nickname || '学员')}</span></a>
+            ${SL.avatarHtml(u)}<span>${SL.esc(u.nickname || '学员')}</span></a>
           <button class="user-caret" id="user-caret" type="button" aria-haspopup="menu" aria-expanded="false" title="账号菜单">▾</button>
           <div class="user-drop hidden" id="user-drop" role="menu">
             <a role="menuitem" href="/me">👤 个人中心</a>
@@ -157,7 +167,7 @@
     }
     el.className = 'site-header';
     el.innerHTML = `<div class="inner">
-      <a class="brand" href="/"><span class="logo">⚡</span>ShortcutLearning</a>
+      <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></span>ShortcutLearning</a>
       <nav class="nav">${nav}</nav>
       <div class="header-right">${right}</div></div>`;
     const btn = document.getElementById('hdr-checkin');
@@ -220,7 +230,7 @@
     el.innerHTML = `<div class="inner">
       <div class="footer-grid">
         <div class="footer-col footer-brand">
-          <a class="brand" href="/"><span class="logo">⚡</span>ShortcutLearning</a>
+          <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></span>ShortcutLearning</a>
           <p style="margin-top:12px;max-width:280px">成为 AI 生产力落地的实践社区，一个开放、共创的分布式 AI 知识社区。</p>
           <span class="ft-pill">职场提效 · 商业实战 · AI资产配置</span>
         </div>

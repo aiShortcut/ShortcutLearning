@@ -1,6 +1,7 @@
 """登录：ShortcutSSO OIDC（Authorization Code + PKCE S256）。本地不自建验证码。"""
 from __future__ import annotations
 
+import hashlib
 import time
 from urllib.parse import quote
 
@@ -31,12 +32,31 @@ def _safe_next(raw: str | None) -> str:
     return nxt
 
 
+def normalize_avatar(raw: str | None) -> str | None:
+    """把 SSO userinfo 的 picture 归一化为绝对 URL。
+
+    SSO 上传的头像返回相对路径 /assets/uploads/avatars/xxx.png，直接存到本站域名下无法访问，
+    需拼上 SSO 站点地址；DiceBear 等外链原样保留；空值/非法值返回 None。
+    """
+    if not isinstance(raw, str):
+        return None
+    val = raw.strip()
+    if val.startswith("/") and not val.startswith("//"):
+        return (settings.sso_issuer_url.rstrip("/") + val)[:1024]
+    if val.startswith(("http://", "https://")):
+        return val[:1024]
+    return None
+
+
 def user_dict(user: User) -> dict:
+    avatar = (user.avatar or "").strip()
     return {
         "id": user.id,
         "nickname": user.nickname,
         "phone": mask_phone(user.phone),
-        "avatar": user.avatar,
+        "avatar": avatar,
+        # 头像版本号：SSO 换头像后 avatar 变化 → URL 变化，前端拼到 /api/media/avatar/{id}?v= 上避免浏览器缓存旧图
+        "avatar_ver": hashlib.sha1(avatar.encode("utf-8")).hexdigest()[:10] if avatar else "",
         "role": user.role,
         "beans": user.beans,
     }
@@ -100,7 +120,7 @@ def callback(
             sso_sub=str(sub),
             phone=info.get("phone_number"),
             nickname=nickname[:64],
-            avatar=info.get("picture"),
+            avatar=normalize_avatar(info.get("picture")),
             email=info.get("email"),
             role=Role.ADMIN if first_user else Role.USER,
         )
@@ -111,7 +131,7 @@ def callback(
         db.refresh(user)
     else:
         changed = False
-        for attr, val in (("phone", info.get("phone_number")), ("avatar", info.get("picture")), ("email", info.get("email"))):
+        for attr, val in (("phone", info.get("phone_number")), ("avatar", normalize_avatar(info.get("picture"))), ("email", info.get("email"))):
             if val and getattr(user, attr) != val:
                 setattr(user, attr, val)
                 changed = True

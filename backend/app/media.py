@@ -17,7 +17,7 @@ FILE_EXTS = {
     "py", "js", "ts", "csv", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "png", "jpg",
     "jpeg", "webp", "mp4", "skill", "skl",
 }
-IMAGE_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
+IMAGE_MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif", "svg": "image/svg+xml"}
 FILE_MIME = {
     "pdf": "application/pdf", "zip": "application/zip", "txt": "text/plain; charset=utf-8",
     "md": "text/markdown; charset=utf-8", "json": "application/json", "mp4": "video/mp4",
@@ -26,7 +26,7 @@ FILE_MIME = {
 
 def media_root() -> Path:
     root = settings.media_path
-    for sub in ("public/images", "private/videos", "private/files", "private/originals"):
+    for sub in ("public/images", "public/avatars", "private/videos", "private/files", "private/originals"):
         (root / sub).mkdir(parents=True, exist_ok=True)
     return root
 
