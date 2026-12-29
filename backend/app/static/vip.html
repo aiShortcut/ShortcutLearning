@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>会员中心 · ShortcutLearning Pro</title>
+<link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:26px" id="page"><div class="skeleton" style="height:260px"></div></div>
+<div id="site-footer"></div>
+<script>
+SL.setTitle('会员中心');
+document.addEventListener('DOMContentLoaded', async () => {
+  const box = document.getElementById('page');
+  let plans;
+  try { plans = await SL.api('/api/member/plans'); }
+  catch (e) { box.innerHTML = `<div class="empty card"><h3>会员方案加载失败</h3><p class="muted">${SL.esc(e.message)}</p><button class="btn" onclick="location.reload()">重试</button></div>`; return; }
+
+  const cur = plans.current || null;
+  const logged = !!SL.user;
+  const periodName = (pt) => ({ yearly: '年卡', lifetime: '终身卡', free: '免费' }[pt] || pt || '');
+
+  function levelCard(col) {
+    const cards = col.cards || [];
+    const btns = cards.map((lv) => {
+      let label = '立即开通';
+      let disabled = false;
+      if (logged && cur) {
+        if (cur.rank > lv.rank) { label = '当前等级更高'; disabled = true; }
+        else if (cur.rank === lv.rank && cur.is_lifetime) { label = '已开通终身会员'; disabled = true; }
+        else if (cur.rank === lv.rank && cur.period_type === 'lifetime' && lv.period_type === 'yearly') { label = '已是更高终身会员'; disabled = true; }
+        else if (cur.rank === lv.rank && lv.period_type === 'lifetime') { label = '升级为终身会员'; }
+        else if (cur.rank === lv.rank) { label = '续费顺延 1 年'; }
+        else if (cur.rank > 0) { label = `升级为${lv.name}`; }
+      }
+      return `<button class="btn btn-pink btn-lg btn-block lv-buy" data-level="${lv.id}" ${disabled ? 'disabled' : ''}>${SL.esc(label)} · ${SL.money(lv.price_cents)}</button>
+        <div class="muted small center" style="margin-top:6px">${periodName(lv.period_type)}${lv.period_type === 'yearly' ? ' · 到期日从当前有效期顺延' : ' · 一次购买永久有效'}</div>`;
+    }).join('');
+    return `<div class="card pad" style="display:flex;flex-direction:column;gap:10px;border-top:4px solid ${col.rank >= 2 ? 'var(--pink)' : 'var(--yellow)'}">
+      <div class="row between"><div class="price-big" style="margin:0">${SL.money(col.price_cents)}<span class="muted small" style="font-weight:400">${col.period_type === 'lifetime' ? ' / 终身' : ' / 年'}</span></div>${col.rank >= 2 ? '<span class="tag tag-pink">高阶</span>' : '<span class="tag tag-yellow">推荐</span>'}</div>
+      <div><div style="font-size:20px;font-weight:800">${SL.esc(col.name)}</div><div class="muted small">${SL.esc(col.subtitle || '')}</div></div>
+      <div class="muted small" style="min-height:38px">${SL.esc(col.description || '')}</div>
+      <div style="margin-top:auto">${btns}</div>
+    </div>`;
+  }
+
+  function cellHtml(cell) {
+    if (!cell) return '<span class="cmp-empty">—</span>';
+    if (cell.state === 'active') return `<span class="cmp-val">${SL.esc(cell.text || '')}</span>`;
+    return '<span class="cmp-coming">敬请期待</span>';
+  }
+
+  const purchasable = plans.columns.filter((c) => c.purchasable);
+  const cols = plans.matrix.columns || [];
+  const matrixRows = plans.matrix.rows || [];
+
+  let currentHtml = '';
+  if (logged && cur) {
+    const status = cur.rank > 0
+      ? `<span class="tag tag-green">当前：${SL.esc(cur.level_name)}</span>${cur.is_lifetime ? '<span class="tag tag-yellow">终身有效</span>' : `<span class="muted small">有效期至 ${SL.dateOnly(cur.expire_at)}</span>`}`
+      : '<span class="tag tag-gray">当前：普通用户</span><span class="muted small">开通会员即可解锁全站课程免费学、资源免豆下载等权益</span>';
+    currentHtml = `<div class="notice" style="margin-bottom:16px"><div class="row between" style="flex-wrap:wrap;gap:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">${status}</div>
+      ${logged ? '<a class="btn btn-sm" href="/me/membership">我的会员 →</a>' : ''}</div>
+      ${cur.rank > 0 && cur.entitlements ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">${cur.entitlements.map((x) => `<span class="tag tag-green">${SL.esc(x.name)}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  box.innerHTML = `
+    <div class="section-head"><div><h2 style="margin:0">会员中心</h2><div class="muted small" style="margin-top:4px">一个会员，通用 <span data-site-name>ShortcutLearning</span> 的全部会员课程与资源权益</div></div>
+      ${logged ? '' : `<a class="btn btn-pink" href="/login?next=${encodeURIComponent('/vip')}">登录后开通</a>`}</div>
+    ${currentHtml}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${purchasable.map(levelCard).join('')}</div>
+    <section class="section">
+      <div class="section-head"><h2>权益对比</h2><span class="muted small">高等级自动享有低等级全部权益</span></div>
+      <div class="compare-scroll"><table class="compare-table">
+        <thead><tr><th>权益</th>${cols.map((c, i) => `<th class="${i === cols.length - 1 ? 'hl-col' : ''}">${SL.esc(c.name)}${c.price_cents > 0 ? ' · ' + SL.money(c.price_cents) + (c.period_type === 'lifetime' ? '/终身' : '/年') : ' · 注册即享'}</th>`).join('')}</tr></thead>
+        <tbody>${matrixRows.map((r) => `<tr>
+          <td title="${SL.esc(r.description || '')}"><b>${SL.esc(r.name)}</b></td>
+          ${cols.map((c, i) => `<td class="${i === cols.length - 1 ? 'hl-col' : ''}">${cellHtml(r.cells[String(c.rank)])}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+    </section>
+    <section class="section">
+      <div class="card pad">
+        <h3 style="margin-top:0">会员说明</h3>
+        <ul class="muted small" style="line-height:1.9;margin:0;padding-left:18px">
+          <li><b>会员免费看课：</b>有效期内，标记「会员免费」的课程可直接学习（含视频与图文，以课程详情标注的最低会员等级为准）；到期后已解锁资源与已购课程仍保留。</li>
+          <li><b>资源免豆下载：</b>有效期内下载资源库文件不扣效率豆；领取后永久保留下载资格。</li>
+          <li><b>续费与升级：</b>年卡续费从当前到期日顺延 1 年；终身卡不可续费；已持有更高等级有效会员时不可降级购买。</li>
+          <li><b>多终端：</b>同一账号最多同时登录 3 个终端，超出时自动下线最早活跃的终端。</li>
+          <li><b>线下开通：</b>如通过线下转账购买，请联系管理员在后台人工开通，开通后可在「我的会员」查看记录。</li>
+        </ul>
+      </div>
+    </section>`;
+
+  box.querySelectorAll('.lv-buy').forEach((b) => b.onclick = async () => {
+    if (!SL.user) { SL.goLogin(); return; }
+    b.disabled = true;
+    const old = b.textContent;
+    b.textContent = '正在创建订单…';
+    try {
+      const o = await SL.api('/api/member/orders', { method: 'POST', body: { level_id: Number(b.dataset.level) } });
+      if (o.status === 1) { SL.toast('会员已开通', 'ok'); setTimeout(() => (location.href = '/me/membership'), 600); return; }
+      location.href = `/pay/mock?order_no=${encodeURIComponent(o.order_no)}`;
+    } catch (e) {
+      SL.toast(e.message, 'err');
+      b.disabled = false; b.textContent = old;
+    }
+  });
+});
+</script>
+</body>
+</html>

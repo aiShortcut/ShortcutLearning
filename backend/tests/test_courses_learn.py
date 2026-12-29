@@ -102,9 +102,11 @@ def test_article_course_trial_chapters(client, monkeypatch):
     assert ok.status_code == 200 and "第 1 节正文" in ok.json()["content_md"]
     locked = client.get(f"/api/learn/chapters/{ids[1]}/content")
     assert locked.status_code == 403 and locked.json()["code"] == "locked"
-    # 公开详情不泄漏正文
+    # 公开详情不泄漏正文，但需按当前用户下发每章访问模式（详情页据此展示试读标识并允许点击进入试读章节）
     detail = client.get(f"/api/courses/{cid}").json()
     assert "content_md" not in str(detail)
+    assert [c["mode"] for c in detail["chapters"]] == ["full", "locked", "locked"]
+    assert [c["preview"] for c in detail["chapters"]] == [True, False, False]
     buy_course(client, cid)
     assert client.get(f"/api/learn/chapters/{ids[2]}/content").status_code == 200
     # 进度：完成标记
@@ -129,6 +131,8 @@ def test_trial_chapter_flag_and_progress_cap(client, monkeypatch):
     # 试看进度被截断到 trial_end（另一门 30s 课程）
     course2 = create_video_course(client, title="试看课", trial_seconds=30, duration_sec=100, chapter_count=1)
     ch = client.get(f"/api/learn/courses/{course2['id']}").json()["chapters"][0]["id"]
+    d2 = client.get(f"/api/courses/{course2['id']}").json()
+    assert d2["chapters"][0]["mode"] == "trial" and d2["chapters"][0]["preview"] is True and d2["chapters"][0]["trial_end"] == 30
     r = client.post("/api/learn/progress", json={"chapter_id": ch, "max_second": 95})
     assert r.json()["max_second"] == 30
 

@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>资源库 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
 <div class="container" style="padding-top:26px">
   <div class="section-head"><h2>效率豆资源库</h2><span class="muted small" id="total"></span></div>
-  <div class="notice" style="margin-bottom:16px">用效率豆一次解锁、永久可下载；已购买关联课程的同学可免费下载课程资料。<a href="/me" style="text-decoration:underline">我的资源 →</a></div>
+  <p class="page-desc">用效率豆一次解锁、永久可下载；已购买关联课程的同学可免费下载课程资料。<a href="/me">我的资源 →</a></p>
   <div class="search-bar"><input class="input" id="q" placeholder="搜索资源" style="max-width:280px"></div>
   <div id="grid" class="grid grid-4"></div>
   <div class="center" style="margin-top:22px"><button class="btn" id="more">加载更多</button></div>
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('资源库');
 document.addEventListener('DOMContentLoaded', () => {
   let q = '', page = 1, items = [], total = 0, loading = false;
   const grid = document.getElementById('grid'), moreBtn = document.getElementById('more');

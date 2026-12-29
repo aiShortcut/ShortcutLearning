@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Agent 技能包 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
@@ -14,51 +14,88 @@
 <div id="site-footer"></div>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
+  SL.setTitle('Agent 技能包');
   const slug = decodeURIComponent(location.pathname.split('/').pop());
   const box = document.getElementById('page');
   let s;
   try { s = await SL.api(`/api/skills/${encodeURIComponent(slug)}`); }
   catch (e) { box.innerHTML = `<div class="empty card"><h3>技能包不存在</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn btn-primary" href="/skills">返回技能包列表</a></div>`; return; }
-  document.title = `${s.name} · Agent 技能包 · ShortcutLearning`;
+  SL.setTitle(`${s.name} · Agent 技能包`);
   await SL.loadMe();
   const logged = !!SL.user;
+  let moreSkills = [];
+  try {
+    const list = await SL.api('/api/skills');
+    moreSkills = (list.items || []).filter((x) => x.id !== s.id).slice(0, 5);
+  } catch (e) { /* 推荐加载失败不影响详情 */ }
 
   function render() {
     const iconHtml = s.icon ? `<img src="${SL.esc(s.icon)}" alt="">` : SL.esc((s.name || '技')[0]);
     const tags = (s.tags || []).map((t) => `<span class="tag tag-gray">${SL.esc(t)}</span>`).join('');
     const free = s.price_beans <= 0;
 
-    // 权限区
-    let gate = '';
+    // 主内容区权限提示
+    let mainGate = '';
     if (!logged) {
-      gate = `<div class="locked-box"><div style="font-size:34px">🔐</div><h3>登录后查看完整介绍</h3>
-        <p class="muted">技能包的详细说明、适用场景、安装与使用方式需要登录后查看${free ? '（免费技能包登录即可看全部）' : `；付费技能包需 ${s.price_beans} 效率豆解锁`}。</p>
+      mainGate = `<div class="locked-box"><div style="font-size:34px">🔐</div><h3>登录后查看完整内容</h3>
+        <p class="muted">技能包的详细内容需要登录后查看${free ? '（免费技能包登录即可看全部）' : `；付费技能包需 ${s.price_beans} 效率豆解锁`}。</p>
         <a class="btn btn-pink" href="/login?next=${encodeURIComponent(location.pathname)}">登录 / 注册（送效率豆）</a></div>`;
-    } else if (s.unlocked) {
-      const fileLine = s.file ? `<div class="card pad-sm row between" style="margin-top:10px">
-          <div>📎 <b>${SL.esc(s.file.file_name || '技能包附件')}</b> <span class="muted small">${SL.fmtSize(s.file.file_size)}</span></div>
-          <button class="btn btn-sm btn-primary" id="dl-btn">下载附件</button></div>` : '<div class="muted small" style="margin-top:10px">该技能包没有可下载的附件</div>';
-      gate = `<div class="notice ok">✅ ${free ? '免费技能包，已获取完整内容' : `已用 ${s.price_beans} 效率豆解锁，永久可看`}</div>
-        <h3 style="margin:20px 0 10px">🛠 安装与使用方式</h3>
-        <div class="md">${SL.md(s.install_guide || '（作者尚未填写安装说明）')}</div>
-        ${fileLine}`;
-    } else {
-      gate = `<div class="locked-box"><div style="font-size:34px">🔓</div><h3>用 ${s.price_beans} 效率豆解锁完整技能包</h3>
-        <p class="muted">解锁后可查看完整安装 / 使用指南，并下载技能包附件；一次解锁永久有效。</p>
+    } else if (!s.unlocked) {
+      mainGate = `<div class="locked-box"><div style="font-size:34px">🔓</div><h3>用 ${s.price_beans} 效率豆解锁完整技能包</h3>
+        <p class="muted">解锁后可查看完整技能内容，并下载技能包附件；一次解锁永久有效。</p>
         <div class="row" style="justify-content:center">
           <button class="btn btn-pink" id="unlock-btn">用 ${s.price_beans} 效率豆解锁</button>
           <a class="btn" href="/me">我的效率豆：${(SL.user && SL.user.beans) || 0}</a></div></div>`;
     }
 
-    const useCases = (s.use_cases || []).length ? `<div class="card pad" style="margin-top:16px"><h3 style="margin-top:0">🎯 适用场景</h3>
-      <ul class="clean">${s.use_cases.map((u) => `<li>${SL.esc(u.replace(/^[-*]\s*/, ''))}</li>`).join('')}</ul></div>` : '';
-
     const desc = logged
-      ? `<div class="card pad" style="margin-top:16px"><h3 style="margin-top:0">📖 技能包介绍</h3><div class="md">${SL.md(s.description_md || s.summary || '')}</div></div>`
-      : `<div class="card pad" style="margin-top:16px"><h3 style="margin-top:0">📖 简介</h3><p>${SL.esc(s.summary || '')}</p><p class="muted small">完整介绍登录后可见</p></div>`;
+      ? `<div class="card pad" style="margin-top:${mainGate ? '16px' : '0'}"><h3 style="margin-top:0">📖 技能内容</h3><div class="md">${SL.md(s.description_md || s.summary || '')}</div></div>`
+      : `<div class="card pad" style="margin-top:16px"><h3 style="margin-top:0">📖 简介</h3><p>${SL.esc(s.summary || '')}</p><p class="muted small">完整内容登录后可见</p></div>`;
 
-    const relCourses = (s.related_courses || []).length ? `<section class="section"><div class="section-head"><h2>📚 配套课程</h2></div><div class="grid grid-4">${s.related_courses.map(SL.courseCard).join('')}</div></section>` : '';
-    const relRes = (s.related_resources || []).length ? `<section class="section"><div class="section-head"><h2>📦 配套资源</h2></div><div class="grid grid-4">${s.related_resources.map(SL.resourceCard).join('')}</div></section>` : '';
+    // 右侧栏：安装提示
+    const installPrompt = `请根据 https://kuaijiejian.xyz/install/skills.md，安装 @shortcut_skills/${s.slug}。`;
+    let sideInstall = '';
+    if (s.unlocked) {
+      const status = `<div class="notice ok" style="margin:0 0 10px">✅ ${free ? '免费技能包，已获取完整内容' : `已用 ${s.price_beans} 效率豆解锁，永久可看`}</div>`;
+      const fileLine = s.file ? `<div class="skill-side-file">
+          <div>📎 <b>${SL.esc(s.file.file_name || '技能包附件')}</b> <span class="muted small">${SL.fmtSize(s.file.file_size)}</span></div>
+          <button class="btn btn-sm btn-primary" id="dl-btn">下载附件</button></div>` : '<div class="muted small" style="margin-top:10px">该技能包没有可下载的附件</div>';
+      sideInstall = `<div class="card pad side-card skill-side-install">
+        <h3>⚡ 安装该 Skills</h3>
+        ${status}
+        <p class="muted small" style="margin:0 0 8px">将提示词发送给你的 AI 安装该 skills</p>
+        <div class="install-prompt-box" id="install-prompt">${SL.esc(installPrompt)}</div>
+        <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-primary" id="copy-install-prompt">复制提示词</button>
+        </div>
+        ${fileLine}
+      </div>`;
+    } else if (!logged) {
+      sideInstall = `<div class="card pad side-card skill-side-install">
+        <h3>⚡ 安装该 Skills</h3>
+        <p class="muted small" style="margin:0 0 10px">登录后即可查看安装提示词${free ? '' : `（付费技能包需 ${s.price_beans} 效率豆解锁）`}。</p>
+        <a class="btn btn-sm" href="/login?next=${encodeURIComponent(location.pathname)}">登录查看</a>
+      </div>`;
+    } else {
+      sideInstall = `<div class="card pad side-card skill-side-install">
+        <h3>⚡ 安装该 Skills</h3>
+        <p class="muted small" style="margin:0">用 ${s.price_beans} 效率豆解锁后，即可查看安装提示词并下载附件。</p>
+      </div>`;
+    }
+
+    // 右侧栏：更多 Skills 推荐
+    const moreHtml = moreSkills.length ? `<div class="card pad side-card">
+      <div class="side-card-head"><h3>✨ 更多 Skills 推荐</h3><a class="muted small" href="/skills">全部 →</a></div>
+      <div class="skill-side-list">${moreSkills.map((x) => {
+        const ico = x.icon ? `<img src="${SL.esc(x.icon)}" alt="">` : SL.esc((x.name || '技')[0]);
+        const price = x.price_beans > 0 ? `<span class="tag tag-yellow">${x.price_beans} 豆</span>` : '<span class="tag tag-green">免费</span>';
+        return `<a class="skill-side-item" href="/skill/${encodeURIComponent(x.slug)}">
+          <span class="skill-side-ico" style="background:${SL.esc(x.color || '#DCEBFF')}">${ico}</span>
+          <span class="skill-side-info"><b>${SL.esc(x.name)}</b><small class="muted">${SL.esc(x.summary || '')}</small>
+          <span class="skill-side-meta">${price}${x.version ? `<span class="muted small">v${SL.esc(x.version)}</span>` : ''}</span></span>
+        </a>`;
+      }).join('')}</div>
+    </div>` : '';
 
     box.innerHTML = `
     <div class="card pad" style="background:linear-gradient(135deg,${SL.esc(s.color || '#DCEBFF')}55,#fff);margin-bottom:18px">
@@ -79,12 +116,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         ${s.source_url ? `<a class="btn btn-sm" href="${SL.esc(s.source_url)}" target="_blank" rel="noopener">🔗 来源链接</a>` : ''}
       </div>
     </div>
-    ${gate}
-    ${desc}
-    ${useCases}
-    ${relCourses}
-    ${relRes}`;
+    <div class="skill-layout">
+      <div class="skill-main">
+        ${mainGate}
+        ${desc}
+      </div>
+      <aside class="skill-side">
+        ${sideInstall}
+        ${moreHtml}
+      </aside>
+    </div>`;
 
+    const copyInstall = document.getElementById('copy-install-prompt');
+    if (copyInstall) copyInstall.onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(installPrompt);
+        else {
+          const ta = document.createElement('textarea'); ta.value = installPrompt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        }
+        SL.toast('已复制提示词', 'ok');
+      } catch (e) { SL.toast('复制失败，请手动复制', 'err'); }
+    };
     const dl = document.getElementById('dl-btn');
     if (dl) dl.onclick = async () => {
       dl.disabled = true;

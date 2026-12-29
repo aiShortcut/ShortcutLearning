@@ -1,6 +1,6 @@
 /* ShortcutLearning 前台样式：奶油白底 + 大圆角白卡 + 彩色贴纸标签 + 黄色高亮 + 粉色主 CTA（timedao.tech 风格） */
 :root{
-  --bg:#FAFAF8; --card:#FFFFFF; --cream:#FFFDF5; --ink:#111318; --ink-2:#3A3F4B; --muted:#5A6270;
+  --bg:#FAFAF8; --dot:#D8DCE2; --card:#FFFFFF; --cream:#FFFDF5; --ink:#111318; --ink-2:#3A3F4B; --muted:#5A6270;
   --line:#E9E7E0; --line-2:#F1EFE8;
   --yellow:#FFD500; --yellow-soft:#FFF6C9; --pink:#FF5E7A; --pink-deep:#E8506E; --pink-soft:#FFE4EA;
   --green:#22C55E; --green-soft:#CFF5DF; --blue-soft:#DCEBFF; --purple-soft:#E7DEFF; --orange-soft:#FFEAD4;
@@ -9,17 +9,17 @@
 }
 *{box-sizing:border-box;}
 html{scroll-behavior:smooth;}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Outfit','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+body{margin:0;background-color:var(--bg);background-image:radial-gradient(circle,var(--dot) 1.1px,transparent 1.1px);background-size:18px 18px;color:var(--ink);font-family:'Outfit','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;}
 a{color:inherit;text-decoration:none;}
 img{max-width:100%;display:block;}
 button{font-family:inherit;}
-.container{max-width:1120px;margin:0 auto;padding:0 22px;}
+.container{max-width:86%;width:100%;margin:0 auto;padding:0 22px;}
 .muted{color:var(--muted);} .small{font-size:13px;} .center{text-align:center;}
 .hidden{display:none !important;}
 
 /* header */
 .site-header{position:sticky;top:0;z-index:50;background:rgba(250,250,248,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
-.site-header .inner{max-width:1120px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:18px;}
+.site-header .inner{max-width:86%;width:100%;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:18px;}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;letter-spacing:-.2px;white-space:nowrap;}
 .brand .logo{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;overflow:hidden;}
 .brand .logo img{width:100%;height:100%;object-fit:contain;}
@@ -145,10 +145,15 @@ button{font-family:inherit;}
 .md pre .copy{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;padding:2px 10px;font-size:12px;cursor:pointer;}
 .md blockquote{border-left:3px solid var(--yellow);margin:0 0 12px;padding:4px 14px;background:var(--cream);border-radius:0 10px 10px 0;}
 .md img{border-radius:12px;margin:8px 0;}
+.md-table-wrap{overflow-x:auto;margin:0 0 14px;}
+.md table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.65;}
+.md th,.md td{border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top;}
+.md th{background:var(--yellow-soft);font-weight:800;color:var(--ink);}
+.md tbody tr:nth-child(even) td{background:var(--cream);}
 
 /* footer */
 .site-footer{margin-top:56px;padding:40px 0 26px;border-top:1.5px solid var(--line);background:#fff;color:var(--muted);font-size:13px;}
-.site-footer .inner{max-width:1120px;margin:0 auto;padding:0 22px;display:block;}
+.site-footer .inner{max-width:86%;width:100%;margin:0 auto;padding:0 22px;display:block;}
 .footer-grid{display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:32px;}
 .footer-col h5{font-size:13px;font-weight:800;margin:0 0 12px;color:var(--ink);}
 .footer-col a,.footer-col p{display:block;font-size:13px;color:var(--muted);line-height:2;margin:0;}
@@ -225,6 +230,16 @@ ul.clean li::before{content:'✦';position:absolute;left:2px;color:var(--pink);}
 .admin-side a.nav-item{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--ink-2);cursor:pointer;}
 .admin-side a.nav-item:hover{background:var(--line-2);}
 .admin-side a.nav-item.active{background:var(--ink);color:#fff;font-weight:600;}
+/* 后台导航分组：内容（课程 / 资源 / 技能包 / 生态） */
+.admin-side .nav-group{display:flex;flex-direction:column;gap:2px;}
+.admin-side .nav-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 12px;border:0;border-radius:10px;background:transparent;color:var(--ink-2);font-family:inherit;font-size:14px;line-height:1.7;text-align:left;cursor:pointer;transition:.15s;}
+.admin-side .nav-group-title:hover{background:var(--line-2);}
+.admin-side .nav-group.has-active .nav-group-title{color:var(--ink);font-weight:600;}
+.admin-side .nav-caret{font-size:11px;color:var(--muted);transition:transform .15s;}
+.admin-side .nav-group.open .nav-caret{transform:rotate(180deg);}
+.admin-side .nav-sub{display:none;flex-direction:column;gap:2px;padding-left:10px;margin-left:12px;border-left:1.5px dashed var(--line);}
+.admin-side .nav-group.open .nav-sub{display:flex;}
+.admin-side .nav-sub .nav-item{padding:7px 10px;font-size:13.5px;}
 /* 左下角管理员信息：头像 + 用户名/管理员 + ▾，点击向上展开菜单（返回前台 / 退出登录） */
 .admin-me{margin-top:auto;padding:14px 0 0;border-top:1px dashed var(--line);position:relative;}
 .admin-me-btn{width:100%;display:flex;align-items:center;gap:10px;padding:6px;border:1px solid transparent;border-radius:12px;background:transparent;cursor:pointer;font-family:inherit;color:var(--ink);text-align:left;transition:.15s;}
@@ -278,6 +293,9 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.6;}
   .admin-shell{grid-template-columns:1fr;}
   .admin-side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:10px 14px;gap:2px;}
   .admin-side .brand{padding:4px 10px 4px 0;}
+  .admin-side .nav-group{width:auto;}
+  .admin-side .nav-group.open .nav-sub{flex-direction:row;flex-wrap:wrap;border-left:0;margin-left:0;padding-left:0;}
+  .admin-side .nav-group-title{padding:7px 10px;}
   .admin-side .admin-me{margin-top:6px;border-top:0;padding:0;width:100%;display:flex;align-items:center;gap:10px;}
   .admin-side .admin-me-btn{flex:1;min-width:0;}
   .admin-main{padding:16px 14px 50px;}
@@ -409,3 +427,306 @@ hr.sep{border:0;border-top:1px dashed var(--line);margin:16px 0;}
 
 /* 超窄屏（≤520px）页头：隐藏豆数胶囊，避免右上角溢出 */
 @media(max-width:520px){.site-header .beans-pill{display:none;}}
+/* 移动端：布局宽度 100%，页头增加折叠导航 */
+.nav-toggle{display:none;flex:none;width:36px;height:36px;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:18px;line-height:1;cursor:pointer;}
+@media(max-width:640px){
+  .container,.site-header .inner,.site-footer .inner{max-width:100%;}
+  .site-header .inner{position:relative;}
+  .nav-toggle{display:inline-flex;}
+  .site-header .nav{display:none;position:absolute;left:0;right:0;top:100%;margin:0;padding:10px 12px;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);box-shadow:var(--shadow-lg);flex-direction:column;flex-wrap:nowrap;gap:2px;z-index:60;}
+  .site-header.nav-open .nav{display:flex;}
+  .site-header .nav a{padding:10px 12px;border-radius:10px;font-size:15px;}
+}
+
+/* 首页 Three Tracks 三大业务板块 */
+.tracks-section .section-head{align-items:flex-end;}
+.track-eyebrow{font-size:12px;font-weight:800;letter-spacing:1.4px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;}
+.tracks-lead{margin:10px 0 0;font-size:14px;max-width:720px;}
+.track-card{padding:0;overflow:hidden;display:flex;flex-direction:column;}
+.track-cover{position:relative;height:158px;padding:22px 24px;border-bottom:1px solid var(--line);overflow:hidden;}
+.track-cover.tc-yellow{background:#FFD500;} .track-cover.tc-blue{background:#2E7CF6;} .track-cover.tc-coral{background:#FF5E7A;}
+.cov-tag{display:inline-block;background:#fff;color:var(--ink);font-size:11px;font-weight:900;letter-spacing:.06em;padding:4px 11px;border:1px solid var(--ink);border-radius:8px;box-shadow:2px 2px 0 var(--ink);}
+.cov-ico{position:absolute;right:24px;top:20px;width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid var(--ink);box-shadow:3px 3px 0 var(--ink);display:grid;place-items:center;color:var(--ink);}
+.track-cover .num{position:absolute;right:16px;bottom:-16px;font-family:'Outfit','Noto Sans SC',sans-serif;font-size:64px;font-weight:900;line-height:1;color:var(--ink);opacity:.2;pointer-events:none;}
+.track-body{padding:24px 24px 22px;display:flex;flex-direction:column;gap:10px;flex:1;}
+.track-card h3{margin:0;font-size:21px;line-height:1.3;}
+.track-sub{font-size:13px;font-weight:600;color:var(--muted);}
+.track-card p{margin:0;font-size:14px;line-height:1.7;color:var(--muted);}
+.track-list{list-style:none;padding:0;margin:2px 0 0;display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:600;color:var(--ink);}
+.track-list li{position:relative;padding-left:20px;line-height:1.6;}
+.track-list li::before{content:'';position:absolute;left:1px;top:7px;width:8px;height:8px;background:#FFD500;border:1px solid var(--ink);border-radius:2px;}
+.track-card:nth-child(2) .track-list li::before{background:#2E7CF6;}
+.track-card:nth-child(3) .track-list li::before{background:#FF5E7A;}
+.track-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:14px;border-top:1px dashed var(--line);font-size:12px;font-weight:600;color:var(--muted);}
+.track-cta{display:inline-flex;align-items:center;justify-content:center;padding:7px 15px;border-radius:999px;border:1px solid var(--ink);box-shadow:2px 2px 0 var(--ink);font-size:13px;font-weight:700;color:var(--ink);}
+.track-cta.tc-yellow{background:#FFD500;} .track-cta.tc-blue{background:#DCEBFF;} .track-cta.tc-coral{background:#FFE4EA;}
+@media(max-width:640px){.tracks-section .section-head{align-items:flex-start;}.track-card h3{font-size:19px;}.track-cover{height:140px;padding:18px 20px;}.cov-ico{right:20px;top:16px;}.track-body{padding:20px 20px 18px;}}
+
+/* 首页底部加入社区（TimeDao 同款 CTA 横幅） */
+.join-section{padding-bottom:8px;}
+.cta-band{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:28px;background:#131A29;color:#fff;border:1.5px solid #111318;border-radius:24px;box-shadow:4px 4px 0 #111318;padding:38px 42px;}
+.cta-band::after{content:'';position:absolute;right:-70px;bottom:-130px;width:240px;height:240px;border-radius:50%;background:rgba(255,213,0,.18);pointer-events:none;}
+.cta-copy{position:relative;z-index:1;max-width:760px;}
+.cta-band .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#FFD500;margin-bottom:12px;}
+.cta-band .eyebrow::before{content:'';width:10px;height:10px;background:#FFD500;border:1.5px solid #111318;flex:none;}
+.cta-band h2{margin:0 0 10px;font-size:clamp(24px,3vw,34px);line-height:1.25;font-weight:900;letter-spacing:-.02em;color:#fff;}
+.cta-band p{margin:0;font-size:14.5px;line-height:1.75;color:#A9B5CB;}
+.cta-join-btn{position:relative;z-index:1;flex:none;white-space:nowrap;}
+@media(max-width:860px){.cta-band{flex-direction:column;align-items:flex-start;padding:28px 24px;}.cta-join-btn{width:100%;justify-content:center;}}
+
+/* 课程详情 + 学习页（合并页：左视频/正文，右购买与目录） */
+.course-head{margin-bottom:18px;}
+.course-title{margin:6px 0 10px;font-size:30px;line-height:1.25;letter-spacing:-.3px;}
+.course-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start;}
+.course-main{min-width:0;}
+.course-side{display:flex;flex-direction:column;gap:16px;}
+.course-side-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);font-size:14.5px;}
+.course-chapter-list{padding:8px;max-height:520px;overflow:auto;}
+.course-chapter-list .chapter-item{padding:9px 10px;font-size:13.5px;}
+.course-stage-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+@media(max-width:960px){.course-layout{grid-template-columns:1fr;}.course-side{order:2;}}
+
+/* 章节资料库：前台展示 + 后台编辑 */
+.mat-body{padding:12px 14px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;min-height:0;}
+.course-materials-card{display:flex;flex-direction:column;overflow:hidden;}
+.mat-group{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--cream);}
+.mat-cat{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.02em;}
+.mat-item{border:0;border-radius:0;padding:0;background:transparent;box-shadow:none;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;}
+.mat-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.mat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+.mat-name{font-size:13.5px;font-weight:700;line-height:1.5;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mat-desc{font-size:12px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mat-link{flex:none;font-size:11px;font-weight:700;line-height:1.4;color:var(--ink);white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--yellow-soft);border:1px solid var(--line-2);}
+.mat-link:hover{text-decoration:none;background:var(--yellow);}
+.mat-prompt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+.mat-prompt-content{margin:0;padding:0;border:0;background:transparent;color:var(--muted);font-size:12.5px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:inherit;}
+.mat-copy{padding:2px 8px;font-size:11px;line-height:1.4;flex:none;background:var(--yellow-soft);border:1px solid var(--line-2);color:var(--ink);box-shadow:none;font-weight:700;}
+.mat-admin-group{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--cream);}
+.skill-upload-box{border:1.5px dashed var(--line);border-radius:14px;padding:28px 20px;text-align:center;background:var(--cream);transition:.15s;}
+.skill-upload-box.drag,.skill-upload-box:hover{border-color:var(--pink);background:#fff;}
+.mat-admin-group + .mat-admin-group{margin-top:10px;}
+.mat-rows{display:flex;flex-direction:column;gap:8px;}
+.mat-row{display:grid;grid-template-columns:1fr 1fr 1.3fr auto;gap:8px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;}
+.mat-row.prompt{grid-template-columns:1fr auto;}
+.mat-row.prompt textarea{grid-column:1/-1;}
+@media(max-width:700px){.mat-row,.mat-row.prompt{grid-template-columns:1fr;}}
+
+/* 列表页标题下的纯文字描述（无边框） */
+.page-desc{font-size:13.5px;color:var(--muted);margin:-6px 0 16px;line-height:1.75;}
+.page-desc a{text-decoration:underline;text-underline-offset:2px;}
+.page-desc a:hover{color:var(--ink);}
+
+/* 技能详情：左内容 + 右侧栏 */
+.skill-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start;}
+.skill-main{min-width:0;}
+.skill-side{display:flex;flex-direction:column;gap:16px;align-self:start;}
+.side-card{padding:20px;}
+.side-card h3{margin:0 0 10px;font-size:16px;}
+.side-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
+.side-card-head h3{margin:0;}
+.skill-side-install .notice{margin:0 0 10px;}
+.skill-side-install .md{font-size:13px;line-height:1.8;}
+.install-prompt-box{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--cream);font-size:12.5px;line-height:1.7;color:var(--ink);word-break:break-word;user-select:all;}
+.skill-side-file{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;margin-top:10px;border-top:1px dashed var(--line);font-size:12.5px;}
+.skill-side-list{display:flex;flex-direction:column;gap:6px;}
+.skill-side-item{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-radius:12px;border:1px solid transparent;transition:.15s;}
+.skill-side-item:hover{background:var(--line-2);border-color:var(--line);}
+.skill-side-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;font-weight:800;font-size:16px;overflow:hidden;border:1px solid var(--line);}
+.skill-side-ico img{width:100%;height:100%;object-fit:cover;}
+.skill-side-info{min-width:0;display:flex;flex-direction:column;gap:2px;}
+.skill-side-info b{font-size:13.5px;line-height:1.45;}
+.skill-side-info small{font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.skill-side-meta{display:flex;align-items:center;gap:6px;margin-top:2px;}
+.skill-side-meta .tag{font-size:11px;padding:1px 7px;}
+@media(max-width:920px){.skill-layout{grid-template-columns:1fr;}}
+
+/* 会员权益对比表（TimeDao 同款：黄底表头 + 高亮推荐列 + 每项福利单独一行） */
+.compare-scroll{background:#fff;border:1.5px solid var(--ink);border-radius:20px;box-shadow:4px 4px 0 var(--ink);overflow-x:auto;}
+.compare-table{width:100%;border-collapse:collapse;font-size:13.5px;color:var(--ink);}
+.compare-table th{background:var(--yellow);color:var(--ink);font-size:14px;font-weight:900;text-align:left;padding:14px 18px;border-bottom:1.5px solid var(--ink);white-space:nowrap;}
+.compare-table th.hl-col{background:var(--yellow-soft);}
+.compare-table td{padding:13px 18px;border-bottom:1.5px dashed var(--dot);text-align:left;white-space:nowrap;font-weight:600;vertical-align:middle;}
+.compare-table td:first-child{font-weight:800;}
+.compare-table tbody tr:last-child td{border-bottom:0;}
+.compare-table td.hl-col{background:var(--yellow-soft);}
+.compare-table .cmp-empty{color:var(--muted);font-weight:400;}
+.compare-table .cmp-coming{display:inline-flex;align-items:center;padding:2px 9px;border:1px solid var(--line);border-radius:7px;background:var(--line-2);color:var(--muted);font-size:12px;font-weight:700;line-height:1.5;}
+
+/* ===================== 行动营 ===================== */
+.camp-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;font-size:13.5px;font-weight:700;color:var(--muted);}
+.camp-back:hover{color:var(--ink);}
+.camp-filter{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 20px;}
+.camp-tab{border:1.5px solid var(--ink);background:#fff;border-radius:999px;padding:6px 16px;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer;box-shadow:2px 2px 0 var(--ink);transition:.14s;}
+.camp-tab:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink);}
+.camp-tab.active{background:var(--yellow);}
+.camp-grid{gap:20px;}
+.camp-card{padding:0;overflow:hidden;display:flex;flex-direction:column;transition:transform .16s ease,box-shadow .16s ease;}
+.camp-card:hover{transform:translate(-2px,-2px);box-shadow:var(--shadow);}
+.camp-cover{position:relative;height:160px;display:grid;place-items:center;overflow:hidden;border-bottom:1.5px solid var(--ink);background:var(--blue-soft);}
+.camp-cover img{width:100%;height:100%;object-fit:cover;}
+.camp-cover-emoji{font-size:48px;line-height:1;filter:drop-shadow(2px 3px 0 rgba(17,19,24,.18));}
+.camp-phase{position:absolute;left:14px;top:14px;display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;border:1.5px solid var(--ink);background:#fff;font-size:12px;font-weight:900;line-height:1.5;box-shadow:2px 2px 0 var(--ink);}
+.camp-phase.hot{background:var(--yellow);}
+.camp-phase.live{background:#B9F5D0;}
+.camp-phase.soon{background:var(--blue-soft);}
+.camp-phase.over{background:#E9EAEE;color:var(--muted);}
+.camp-phase.sm{position:static;padding:2px 9px;font-size:11px;box-shadow:none;}
+.camp-enrolled-flag{position:absolute;right:14px;top:14px;display:inline-flex;padding:3px 10px;border-radius:999px;background:var(--ink);color:#fff;font-size:11.5px;font-weight:800;}
+.camp-card-body{padding:18px 20px 18px;display:flex;flex-direction:column;gap:10px;flex:1;}
+.camp-card-title{font-size:19px;font-weight:900;line-height:1.35;letter-spacing:-.01em;}
+.camp-card-summary{font-size:13.5px;line-height:1.65;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:44px;}
+.camp-meta-row{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;font-weight:600;color:var(--muted);}
+.camp-card-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:12px;border-top:1.5px dashed var(--line);}
+.camp-go{margin-left:auto;font-size:13px;font-weight:800;}
+.camp-mini-tag{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:800;line-height:1.6;border:1px solid var(--ink);}
+.camp-mini-tag.member{background:var(--pink-soft);}
+.camp-mini-tag.feat{background:var(--yellow);}
+
+/* 详情页 */
+.camp-detail-head{display:flex;gap:24px;align-items:stretch;padding:20px;margin-bottom:18px;}
+.camp-detail-cover{position:relative;width:300px;min-height:180px;flex:none;border-radius:14px;border:1.5px solid var(--ink);display:grid;place-items:center;overflow:hidden;}
+.camp-detail-cover img{width:100%;height:100%;object-fit:cover;}
+.camp-detail-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;}
+.camp-detail-title{margin:0;font-size:28px;line-height:1.25;font-weight:900;letter-spacing:-.02em;}
+.camp-detail-summary{margin:0;font-size:14.5px;color:var(--muted);font-weight:600;}
+.camp-detail-meta{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);margin-top:4px;}
+.camp-detail-tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto;}
+.camp-detail-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start;}
+.camp-detail-main{min-width:0;}
+.camp-detail-side{position:sticky;top:92px;}
+.camp-h3{margin:0 0 14px;font-size:17px;font-weight:900;}
+.camp-lesson-list{display:flex;flex-direction:column;gap:12px;}
+.camp-lesson{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--cream);}
+.camp-lesson-head{display:flex;gap:12px;align-items:flex-start;}
+.camp-lesson-no{flex:none;width:34px;height:34px;border-radius:10px;border:1.5px solid var(--ink);background:var(--yellow);display:grid;place-items:center;font-size:13px;font-weight:900;}
+.camp-lesson-title{font-size:15.5px;font-weight:800;line-height:1.45;}
+.camp-lesson-meta{font-size:12px;color:var(--muted);margin-top:2px;}
+.camp-lesson-summary{font-size:13px;color:var(--muted);margin-top:8px;}
+.camp-lesson-md{margin-top:8px;font-size:13.5px;}
+.camp-link-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.camp-link-btn{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--ink);background:#fff;font-size:12.5px;font-weight:800;line-height:1.5;box-shadow:2px 2px 0 var(--ink);}
+.camp-link-btn:hover{background:var(--yellow-soft);}
+.camp-assign-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.camp-assign-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;}
+.camp-assign-chip.req{border-color:var(--ink);background:var(--yellow-soft);}
+.camp-assign-chip em{font-style:normal;font-weight:500;color:var(--muted);font-size:11px;}
+.camp-signup-card{display:flex;flex-direction:column;gap:10px;}
+.camp-signup-title{font-size:13px;font-weight:800;color:var(--muted);letter-spacing:.04em;}
+.camp-signup-price{font-size:30px;font-weight:900;line-height:1.15;}
+.camp-signup-facts{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:12px;border-top:1.5px dashed var(--line);font-size:12.5px;}
+.camp-signup-facts div{display:flex;justify-content:space-between;gap:10px;}
+.camp-signup-facts span{color:var(--muted);}
+.camp-signup-facts b{font-weight:800;text-align:right;}
+
+/* 营内主页 */
+.camp-room-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 24px;margin-bottom:18px;}
+.camp-room-head-main{min-width:0;flex:1;}
+.camp-room-kicker{font-size:12px;font-weight:800;color:var(--muted);display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.camp-room-title{margin:0;font-size:24px;font-weight:900;line-height:1.3;}
+.camp-room-dates{font-size:12.5px;color:var(--muted);margin-top:4px;}
+.camp-progress-box{width:300px;flex:none;}
+.camp-progress-top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:6px;}
+.camp-progress{height:12px;border-radius:999px;border:1.5px solid var(--ink);background:#fff;overflow:hidden;}
+.camp-progress i{display:block;height:100%;background:var(--yellow);border-right:1.5px solid var(--ink);transition:width .3s ease;}
+.camp-progress-note{font-size:12px;color:var(--muted);margin-top:6px;}
+.camp-room-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start;}
+.camp-room-main{min-width:0;}
+.camp-room-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:92px;max-height:calc(100vh - 110px);}
+.camp-panel{overflow:hidden;display:flex;flex-direction:column;max-height:calc(50vh - 70px);}
+.camp-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;font-size:14.5px;font-weight:900;border-bottom:1.5px solid var(--ink);background:var(--yellow-soft);}
+.camp-panel > div[id] {overflow-y:auto;}
+.camp-side-empty{padding:22px 14px;text-align:center;font-size:13px;color:var(--muted);}
+.camp-ann{padding:12px 16px;border-bottom:1.5px dashed var(--line);}
+.camp-ann:last-child{border-bottom:0;}
+.camp-ann-title{font-size:13.5px;font-weight:800;line-height:1.5;}
+.camp-pin{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:6px;background:var(--pink);color:#fff;font-size:10.5px;font-weight:800;vertical-align:1px;}
+.camp-ann-time{font-size:11.5px;color:var(--muted);margin-top:2px;}
+.camp-ann-md{font-size:12.5px;margin-top:6px;}
+.camp-feed-tabs{display:flex;gap:4px;padding:2px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;}
+.camp-feed-tabs button{border:0;background:transparent;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;color:var(--muted);cursor:pointer;}
+.camp-feed-tabs button.active{background:var(--ink);color:#fff;}
+.camp-feed-item{padding:13px 15px;border-bottom:1.5px dashed var(--line);display:flex;flex-direction:column;gap:8px;}
+.camp-feed-item:last-child{border-bottom:0;}
+.camp-feed-head{display:flex;gap:9px;align-items:center;}
+.avatar.sm{width:28px;height:28px;font-size:12px;}
+.camp-feed-user{font-size:13px;font-weight:800;display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.camp-feed-sub{font-size:11.5px;color:var(--muted);}
+.camp-feat-tag{padding:0 6px;border-radius:6px;background:var(--yellow);border:1px solid var(--ink);font-size:10.5px;font-weight:800;}
+.camp-late-tag{padding:0 6px;border-radius:6px;background:var(--peach);border:1px solid var(--ink);font-size:10.5px;font-weight:800;}
+.camp-feed-content{font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word;}
+.camp-msg-imgs{display:flex;flex-wrap:wrap;gap:6px;}
+.camp-msg-imgs img{width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid var(--line);}
+.camp-sub-link{font-size:12px;color:var(--blue);word-break:break-all;text-decoration:underline;}
+.camp-mentor-box{padding:10px 12px;border-radius:12px;background:var(--peach);border:1.5px solid var(--ink);font-size:13px;}
+.camp-mentor-box.sm{padding:8px 10px;font-size:12.5px;}
+.camp-mentor-label{font-size:11.5px;font-weight:900;margin-bottom:3px;}
+.camp-mentor-text{white-space:pre-wrap;line-height:1.65;}
+
+/* 课次与作业 */
+.camp-lesson-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.camp-lesson-tab{display:inline-flex;align-items:center;gap:8px;padding:7px 14px 7px 8px;border-radius:999px;border:1.5px solid var(--ink);background:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:2px 2px 0 var(--ink);transition:.14s;}
+.camp-lesson-tab .no{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--line-2);font-size:11px;font-weight:900;}
+.camp-lesson-tab.active{background:var(--yellow);font-weight:900;}
+.camp-lesson-tab.active .no{background:var(--ink);color:#fff;}
+.camp-lesson-detail{padding:22px 24px;}
+.camp-lesson-detail-title{margin:0;font-size:22px;font-weight:900;line-height:1.3;}
+.camp-lesson-detail-sum{font-size:13.5px;color:var(--muted);margin-top:4px;}
+.camp-lesson-detail-meta{font-size:12px;color:var(--muted);margin-top:4px;}
+.camp-lesson-body{margin-top:14px;padding-top:14px;border-top:1.5px dashed var(--line);}
+.camp-assign-section{margin-top:20px;padding-top:18px;border-top:1.5px solid var(--black, #111318);}
+.camp-assign-card{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--cream);margin-bottom:12px;}
+.camp-assign-card.req{border-left:5px solid var(--yellow);}
+.camp-assign-card.opt{border-left:5px solid var(--blue-soft);}
+.camp-assign-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.camp-assign-title-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+.camp-assign-badge{padding:1px 8px;border-radius:7px;border:1px solid var(--ink);background:var(--yellow);font-size:11px;font-weight:900;}
+.camp-assign-card.opt .camp-assign-badge{background:var(--blue-soft);}
+.camp-assign-title{font-size:15px;font-weight:800;}
+.camp-sub-state{padding:1px 8px;border-radius:999px;background:#CFF5DF;font-size:11px;font-weight:800;}
+.camp-sub-state.late{background:var(--peach);}
+.camp-sub-state.missing{background:#F1F2F4;color:var(--muted);}
+.camp-assign-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.camp-due{font-size:11.5px;color:var(--muted);}
+.camp-assign-md{margin-top:8px;font-size:13px;}
+.camp-deliverable{margin-top:8px;font-size:12.5px;color:var(--ink-2);background:#fff;border:1px dashed var(--line);border-radius:10px;padding:7px 10px;}
+.camp-my-sub{margin-top:10px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:6px;}
+.camp-my-sub-head{font-size:12px;font-weight:800;}
+.camp-my-sub-content{font-size:13px;white-space:pre-wrap;word-break:break-word;line-height:1.65;}
+.camp-assign-card .camp-mentor-box{margin-top:10px;}
+
+/* 提交弹窗 */
+.camp-modal-mask{position:fixed;inset:0;z-index:100;background:rgba(17,19,24,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto;}
+.camp-modal{width:min(640px,100%);background:#fff;border-radius:18px;border:1.5px solid var(--ink);box-shadow:5px 5px 0 var(--ink);overflow:hidden;}
+.camp-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1.5px solid var(--ink);background:var(--yellow-soft);}
+.camp-modal-kicker{font-size:12px;font-weight:700;color:var(--muted);}
+.camp-modal-title{font-size:19px;font-weight:900;line-height:1.35;}
+.camp-modal-close{border:1.5px solid var(--ink);background:#fff;width:30px;height:30px;border-radius:50%;cursor:pointer;font-weight:900;line-height:1;flex:none;}
+.camp-modal-body{padding:18px 20px;display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow-y:auto;}
+.camp-modal-desc{font-size:13px;margin-bottom:4px;}
+.camp-field-label{font-size:12.5px;font-weight:800;margin-top:6px;}
+.camp-field-label span{color:var(--pink);}
+.camp-textarea,.camp-input{width:100%;border:1.5px solid var(--ink);border-radius:12px;padding:10px 12px;font-family:inherit;font-size:13.5px;line-height:1.65;background:#fff;color:var(--ink);outline:none;}
+.camp-textarea:focus,.camp-input:focus{box-shadow:2px 2px 0 var(--ink);}
+.camp-textarea{resize:vertical;min-height:130px;}
+.camp-upload-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.camp-img-previews{display:flex;gap:8px;flex-wrap:wrap;}
+.camp-preview{position:relative;width:68px;height:68px;}
+.camp-preview img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:1.5px solid var(--ink);}
+.camp-preview button{position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--ink);background:var(--pink);color:#fff;font-size:11px;font-weight:900;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0;}
+.camp-upload-btn{display:inline-flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:10px;border:1.5px dashed var(--ink);background:var(--cream);font-size:11.5px;font-weight:800;cursor:pointer;text-align:center;line-height:1.35;padding:4px;}
+.camp-upload-btn:hover{background:var(--yellow-soft);}
+.camp-field-hint{font-size:12px;color:var(--muted);min-height:18px;}
+.camp-modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1.5px solid var(--line);}
+@media(max-width:960px){
+  .camp-detail-layout,.camp-room-layout{grid-template-columns:1fr;}
+  .camp-detail-side,.camp-room-side{position:static;max-height:none;}
+  .camp-panel{max-height:460px;}
+  .camp-detail-head{flex-direction:column;}
+  .camp-detail-cover{width:100%;height:180px;}
+}
+@media(max-width:640px){
+  .camp-room-head{flex-direction:column;align-items:stretch;}
+  .camp-progress-box{width:100%;}
+  .camp-lesson-detail{padding:16px;}
+  .camp-grid{grid-template-columns:1fr;}
+}

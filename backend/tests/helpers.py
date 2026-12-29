@@ -36,17 +36,22 @@ def make_mp4(duration_sec: int = 100, timescale: int = 1000, mdat_size: int = 50
 
 
 def sso_login(client, monkeypatch, sub: str = "sso-user-1", phone: str = "13800000001", name: str = "测试学员",
-              picture: str | None = None):
-    """走完整 /api/auth/login → /api/auth/callback，只把 SSO 换令牌与 userinfo 打桩。"""
+              picture: str | None = None, sso_role: str | None = None):
+    """走完整 /api/auth/login → /api/auth/callback，只把 SSO 换令牌与 userinfo 打桩。
+
+    sso_role=None 表示 userinfo 不带 sso_role 声明（兼容旧行为）；"admin"/"developer"/"user" 用于验证角色同步。
+    """
     resp = client.get("/api/auth/login?next=/me", follow_redirects=False)
     assert resp.status_code == 302, resp.text
     loc = resp.headers["location"]
-    assert loc.startswith("http://127.0.0.1:8100/oauth/authorize") or "/oauth/authorize" in loc
+    assert loc.startswith("http://127.0.0.1:8000/oauth/authorize") or "/oauth/authorize" in loc
     state = parse_qs(urlparse(loc).query)["state"][0]
     monkeypatch.setattr(sso_mod, "exchange_code", lambda code, verifier: {"access_token": "at_test"})
     info = {"sub": sub, "phone_number": phone, "name": name}
     if picture is not None:
         info["picture"] = picture
+    if sso_role is not None:
+        info["sso_role"] = sso_role
     monkeypatch.setattr(sso_mod, "fetch_userinfo", lambda token: info)
     r = client.get(f"/api/auth/callback?code=test-code&state={state}", follow_redirects=False)
     assert r.status_code == 302, r.text

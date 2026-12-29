@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>登录 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
-<div class="container" style="padding-top:56px;max-width:480px">
+<div class="container" style="padding-top:56px">
   <div class="card pad center" style="padding:36px 30px">
     <div class="s-icon" style="margin:0 auto 14px;width:64px;height:64px;background:transparent;border:none"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></div>
-    <h2 style="margin:0 0 6px">登录 ShortcutLearning</h2>
+    <h2 style="margin:0 0 6px">登录 <span data-site-name>ShortcutLearning</span></h2>
     <p class="muted" style="margin-top:0">使用 <b>ShortcutSSO</b> 统一账号登录，支持用户名密码 / 手机号验证码 / 邮箱验证码 / Google / 微信扫码（以 SSO 实际开启的方式为准）。</p>
     <div class="notice" id="err-box" style="display:none;text-align:left;margin:12px 0"></div>
     <div id="err" class="notice warn" style="display:none;margin:12px 0"></div>
@@ -24,10 +24,14 @@
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('登录');
 document.addEventListener('DOMContentLoaded', async () => {
   const ERR = {
     sso_denied: '你在 ShortcutSSO 取消了授权', oauth_expired: '登录请求已过期，请重试', state_mismatch: '登录状态校验失败，请重试',
     missing_code: '未收到授权码，请重试', sso_failed: '与 ShortcutSSO 通信失败，请确认 SSO 服务正在运行',
+    not_authenticated: '请先登录后再继续', session_expired: '登录已过期，请重新登录',
+    session_kicked: '账号已在其他终端登录，或当前会话已被下线，请重新登录',
+    session_limit_exceeded: '当前账号同时在线的终端数已达上限（默认 3 台），请先在其他终端退出后再登录',
   };
   const err = SL.qs('err');
   if (err) { const el = document.getElementById('err'); el.textContent = ERR[err] || ('登录失败：' + err); el.style.display = 'block'; }
@@ -39,7 +43,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('sso-btn').textContent = `已登录为 ${u.nickname}，返回页面 →`;
     document.getElementById('sso-btn').onclick = () => { location.href = safeNext; };
   }
-  try { const site = await SL.api('/api/site'); document.getElementById('bonus').textContent = site.register_bonus_beans; } catch (e) {}
+  try { const site = await SL.api('/api/site'); SL.site = site; SL.applySite(); document.getElementById('bonus').textContent = site.register_bonus_beans; } catch (e) {}
 });
 </script>
 </body>

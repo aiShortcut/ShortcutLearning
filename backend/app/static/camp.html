@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行动营 · ShortcutLearning</title>
+<link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:300px"></div></div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const slug = decodeURIComponent(location.pathname.split('/').pop() || '');
+  const box = document.getElementById('page');
+  await SL.loadMe();
+  let c;
+  try { c = await SL.api(`/api/camps/${encodeURIComponent(slug)}`); }
+  catch (e) {
+    box.innerHTML = `<div class="empty card"><h3>行动营不存在</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn" href="/camps">返回行动营列表</a></div>`;
+    return;
+  }
+  SL.setTitle(c.title);
+  const logged = !!SL.user;
+  const phaseCls = { enrolling: 'hot', ongoing: 'live', starting: 'soon', upcoming: 'soon', ended: 'over' }[c.phase] || '';
+  const cover = c.cover ? `<img src="${SL.esc(c.cover)}" alt="">` : '<span class="camp-cover-emoji">🏕️</span>';
+
+  function lessonLink(l) {
+    if (!l.course) return '';
+    return `<a class="camp-link-btn" href="/course/${l.course.id}${l.chapter_id ? `?chapter=${l.chapter_id}` : ''}">📺 课程：${SL.esc(l.course.title)} →</a>`;
+  }
+  function extLink(l) {
+    if (!l.link_url) return '';
+    return `<a class="camp-link-btn" href="${SL.esc(l.link_url)}" target="_blank" rel="noopener noreferrer">🔗 ${SL.esc(l.link_label || '打开链接')} ↗</a>`;
+  }
+  const lessonsHtml = (c.lessons || []).length ? c.lessons.map((l, idx) => `
+    <div class="camp-lesson">
+      <div class="camp-lesson-head">
+        <span class="camp-lesson-no">${String(idx + 1).padStart(2, '0')}</span>
+        <div style="flex:1;min-width:0">
+          <div class="camp-lesson-title">${SL.esc(l.title)}</div>
+          <div class="camp-lesson-meta">${l.start_at ? `🗓 ${SL.fmtTime(l.start_at)}` : '随时学习'}${(l.assignments || []).length ? ` · 📝 ${l.assignments.length} 个作业` : ''}</div>
+        </div>
+      </div>
+      ${l.summary ? `<div class="camp-lesson-summary">${SL.esc(l.summary)}</div>` : ''}
+      ${l.content_md ? `<div class="md camp-lesson-md">${SL.md(l.content_md)}</div>` : ''}
+      ${(lessonLink(l) || extLink(l)) ? `<div class="camp-link-row">${lessonLink(l)}${extLink(l)}</div>` : ''}
+      ${(l.assignments || []).length ? `<div class="camp-assign-chips">${l.assignments.map((a) => `
+        <span class="camp-assign-chip ${a.required ? 'req' : 'opt'}">${a.required ? '必做' : '选做'} · ${SL.esc(a.title)}${a.due_at ? ` <em>截止 ${SL.fmtTime(a.due_at)}</em>` : ''}</span>`).join('')}</div>` : ''}
+    </div>`).join('')
+    : '<div class="empty card"><p class="muted">课次安排即将公布。</p></div>';
+
+  function actionHtml() {
+    if (c.enrolled) {
+      return `<div class="notice ok" style="margin:0 0 12px">✅ 你已加入本行动营</div>
+        <a class="btn btn-pink btn-lg btn-block" href="/camp/${encodeURIComponent(c.slug)}/room">进入行动营 →</a>`;
+    }
+    if (c.phase === 'upcoming') return `<div class="notice" style="margin:0">报名将于 ${SL.fmtTime(c.enroll_start_at)} 开始</div><button class="btn btn-lg btn-block" disabled>尚未开始报名</button>`;
+    if (c.phase === 'starting') return `<div class="notice" style="margin:0">报名已截止，将于 ${SL.fmtTime(c.start_at)} 开营</div><button class="btn btn-lg btn-block" disabled>报名已截止</button>`;
+    if (c.phase === 'ongoing') return `<div class="notice" style="margin:0">行动营正在进行中，本期报名已截止</div><button class="btn btn-lg btn-block" disabled>已开营</button>`;
+    if (c.phase === 'ended') return `<div class="notice" style="margin:0">本期行动营已结营</div><button class="btn btn-lg btn-block" disabled>已结营</button>`;
+    if (c.capacity && c.remaining <= 0) return `<div class="notice warn" style="margin:0">本期名额已满</div><button class="btn btn-lg btn-block" disabled>名额已满</button>`;
+    if (!logged) return `<button class="btn btn-pink btn-lg btn-block" id="join-btn">登录后报名</button>`;
+    if (c.member_eligible) return `<div class="notice" style="margin:0 0 12px">✨ 你的会员权益可免费加入本期行动营</div><button class="btn btn-pink btn-lg btn-block" id="join-btn">会员免费加入</button>`;
+    if (c.price_cents <= 0) return `<button class="btn btn-pink btn-lg btn-block" id="join-btn">免费加入行动营</button>`;
+    const memberTip = c.member_free ? `<div class="notice" style="margin:0 0 12px"><div>💎 开通「${SL.esc(c.member_free_level_name || '会员')}」及以上会员可免费加入</div><a class="btn btn-sm btn-pink" style="margin-top:8px" href="/vip">去开通 / 升级会员 →</a></div>` : '';
+    return `${memberTip}<button class="btn btn-pink btn-lg btn-block" id="join-btn">立即报名 ${SL.money(c.price_cents)}</button>`;
+  }
+
+  box.innerHTML = `
+    <a class="camp-back" href="/camps">← 全部行动营</a>
+    <div class="camp-detail-head card">
+      <div class="camp-detail-cover" style="background:${SL.esc(c.color || '#DCEBFF')}">${cover}
+        <span class="camp-phase ${phaseCls}">${SL.esc(c.phase_label)}</span>
+      </div>
+      <div class="camp-detail-info">
+        <h1 class="camp-detail-title">${SL.esc(c.title)}</h1>
+        <p class="camp-detail-summary">${SL.esc(c.summary || '')}</p>
+        <div class="camp-detail-meta">
+          <span>📅 报名：${SL.fmtTime(c.enroll_start_at)} ~ ${SL.fmtTime(c.enroll_end_at)}</span>
+          <span>🚀 开营：${SL.fmtTime(c.start_at)}</span>
+          <span>🏁 结营：${SL.fmtTime(c.end_at)}</span>
+          <span>🎯 ${c.lesson_count} 个课次 · ${c.assignment_count} 个作业（${c.required_assignment_count} 必做）</span>
+          <span>👥 ${c.capacity ? `${c.enrolled_count} / ${c.capacity} 人已报名` : `${c.enrolled_count} 人已报名`}</span>
+        </div>
+        <div class="camp-detail-tags">
+          ${c.price_cents > 0 ? `<span class="price">${SL.money(c.price_cents)}</span>` : '<span class="price free">免费</span>'}
+          ${c.member_free ? `<span class="camp-mini-tag member">${SL.esc(c.member_free_level_name || '会员')}免费</span>` : ''}
+          ${c.featured ? '<span class="camp-mini-tag feat">✦ 推荐班期</span>' : ''}
+        </div>
+      </div>
+    </div>
+    <div class="camp-detail-layout">
+      <div class="camp-detail-main">
+        <div class="card pad">
+          <h3 class="camp-h3">关于本期行动营</h3>
+          <div class="md">${SL.md(c.description_md || c.summary || '暂无介绍')}</div>
+        </div>
+        <div class="card pad" style="margin-top:16px">
+          <h3 class="camp-h3">课次与作业安排</h3>
+          <div class="camp-lesson-list">${lessonsHtml}</div>
+        </div>
+      </div>
+      <aside class="camp-detail-side">
+        <div class="card pad camp-signup-card">
+          <div class="camp-signup-title">报名本期</div>
+          <div class="camp-signup-price">${c.price_cents > 0 ? SL.money(c.price_cents) : '免费'}</div>
+          <div id="signup-action">${actionHtml()}</div>
+          <div class="camp-signup-facts">
+            <div><span>报名截止</span><b>${SL.fmtTime(c.enroll_end_at)}</b></div>
+            <div><span>开营时间</span><b>${SL.fmtTime(c.start_at)}</b></div>
+            <div><span>学习方式</span><b>营内课次 + 作业陪跑</b></div>
+            <div><span>名额</span><b>${c.capacity ? (c.remaining > 0 ? `剩 ${c.remaining} 席` : '已满') : '不限'}</b></div>
+          </div>
+        </div>
+      </aside>
+    </div>`;
+
+  let pollTimer = null;
+  async function afterJoined() {
+    SL.toast('加入成功，正在进入行动营…', 'ok');
+    setTimeout(() => { location.href = `/camp/${encodeURIComponent(c.slug)}/room`; }, 600);
+  }
+  async function pollOrder(no) {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      try {
+        const o = await SL.api(`/api/orders/${no}`);
+        if (o.status === 1) { clearInterval(pollTimer); afterJoined(); }
+        if (o.status === 2 || o.status === 3) { clearInterval(pollTimer); location.reload(); }
+      } catch (e) {}
+    }, 2000);
+  }
+  async function bindJoin() {
+    const btn = document.getElementById('join-btn');
+    if (!btn) return;
+    btn.onclick = async () => {
+      if (!SL.user) { SL.goLogin(); return; }
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = '处理中…';
+      try {
+        if (c.price_cents > 0 && !c.member_eligible) {
+          const order = await SL.api(`/api/camps/${c.id}/orders`, { method: 'POST', body: {} });
+          if (order.pay_url) { location.href = order.pay_url; return; }
+          if (order.code_url) {
+            SL.toast('请使用微信扫码支付：' + order.code_url, 'ok');
+            pollOrder(order.order_no);
+            btn.textContent = '等待支付结果…';
+            return;
+          }
+          await afterJoined();
+          return;
+        }
+        await SL.api(`/api/camps/${c.id}/join`, { method: 'POST', body: {} });
+        await afterJoined();
+      } catch (e) {
+        if (e.code === 'payment_required') {
+          try {
+            const order = await SL.api(`/api/camps/${c.id}/orders`, { method: 'POST', body: {} });
+            if (order.pay_url) { location.href = order.pay_url; return; }
+            SL.toast('请使用微信扫码支付：' + (order.code_url || ''), 'ok');
+            pollOrder(order.order_no);
+            btn.textContent = '等待支付结果…';
+            return;
+          } catch (e2) { SL.toast(e2.message, 'err'); }
+        } else {
+          SL.toast(e.message, 'err');
+        }
+        btn.disabled = false; btn.textContent = old;
+      }
+    };
+  }
+  bindJoin();
+});
+</script>
+</body>
+</html>

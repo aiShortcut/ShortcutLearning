@@ -9,9 +9,11 @@ from fastapi import APIRouter, Body, Depends, File, Query, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from .. import beans
+from .. import beans, members
 from .. import media as md
+from .. import sessions as sessions_mod
 from .. import settings_store as ss
+from ..skill_package import SkillPackageError, parse_skill_package
 from ..config import settings
 from ..db import get_db
 from ..deps import api_error, audit, require_admin
@@ -21,18 +23,25 @@ from ..models import (
     BizType,
     BlogPost,
     Chapter,
+    ChapterMaterial,
     ContentStatus,
     Course,
     CourseType,
     LearnProgress,
+    MaterialCategory,
+    MemberLevel,
     Order,
+    OrderSource,
     OrderStatus,
+    OrderType,
     Project,
     Resource,
     ResourceUnlock,
+    Role,
     Skill,
     SkillUnlock,
     User,
+    UserMembership,
     UserStatus,
 )
 from ..security import CN_TZ, now_cn, today_cn, utcnow
@@ -62,6 +71,14 @@ def _opt_int(value) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _bool(value, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "on", "yes")
 
 
 def _apply(obj, data: dict, fields: tuple[str, ...]) -> list[str]:
@@ -168,17 +185,25 @@ def upload(
         raise api_error(400, "invalid_file_type", f"不支持的文件类型：.{ext}")
     key = f"private/files/{stem}.{ext}"
     size = md.save_stream(file.file, key)
-    return {"file_key": key, "file_name": original[:255], "file_size": size, "file_ext": ext}
+    res = {"file_key": key, "file_name": original[:255], "file_size": size, "file_ext": ext}
+    if kind == "skill":
+        try:
+            res["detected"] = parse_skill_package(md.resolve_path(key), original)
+            res["detect_error"] = None
+        except SkillPackageError as exc:
+            res["detected"] = None
+            res["detect_error"] = str(exc)
+    return res
 
 
 # --------------------------------------------------------------------------- 课程
 
-def _course_admin_dict(db: DbSession, c: Course, skill: Skill | None, chapter_count: int) -> dict:
+def _course_admin_dict(db: DbSession, c: Course, chapter_count: int) -> dict:
     return {
         "id": c.id, "title": c.title, "cover": c.cover, "type": c.type, "price_cents": c.price_cents,
+        "member_free": bool(c.member_free), "member_free_level": int(c.member_free_level or 1),
         "intro": c.intro, "valid_days": c.valid_days, "trial_seconds": c.trial_seconds,
-        "trial_chapters": c.trial_chapters, "skill_id": c.skill_id,
-        "skill": {"id": skill.id, "name": skill.name, "color": skill.color} if skill else None,
+        "trial_chapters": c.trial_chapters,
         "status": c.status, "sort": c.sort, "chapters": chapter_count,
         "created_at": c.created_at.isoformat() + "Z", "updated_at": c.updated_at.isoformat() + "Z",
     }
@@ -193,8 +218,7 @@ def admin_courses(q: str = "", _: User = Depends(require_admin), db: DbSession =
     counts = dict(db.execute(
         select(Chapter.course_id, func.count()).where(Chapter.is_active == True).group_by(Chapter.course_id)  # noqa: E712
     ).all())
-    skills = {s.id: s for s in db.scalars(select(Skill)).all()}
-    return {"items": [_course_admin_dict(db, c, skills.get(c.skill_id) if c.skill_id else None, counts.get(c.id, 0)) for c in rows]}
+    return {"items": [_course_admin_dict(db, c, counts.get(c.id, 0)) for c in rows]}
 
 
 @router.post("/courses")
@@ -208,26 +232,29 @@ def create_course(payload: dict = Body(...), admin: User = Depends(require_admin
     status = payload.get("status") or ContentStatus.DRAFT
     if status not in (ContentStatus.DRAFT, ContentStatus.ON, ContentStatus.OFF):
         raise api_error(400, "invalid_status", "无效状态")
+    member_free = _bool(payload.get("member_free"), False)
+    member_free_level = _int(payload.get("member_free_level"), "member_free_level", 1)
+    if member_free_level < 1:
+        raise api_error(400, "invalid_member_free_level", "会员免费最低等级必须 ≥ 1")
     course = Course(
         title=title[:150],
         cover=payload.get("cover"),
         type=ctype,
         price_cents=max(0, _int(payload.get("price_cents"), "price_cents", 0)),
+        member_free=member_free,
+        member_free_level=member_free_level,
         intro=str(payload.get("intro") or ""),
         valid_days=max(0, _int(payload.get("valid_days"), "valid_days", 0)),
         trial_seconds=max(0, _int(payload.get("trial_seconds"), "trial_seconds", ss.trial_seconds_default(db))),
         trial_chapters=max(0, _int(payload.get("trial_chapters"), "trial_chapters", 1)),
-        skill_id=_opt_int(payload.get("skill_id")),
         status=status,
         sort=_int(payload.get("sort"), "sort", 0),
     )
-    if course.skill_id is not None and db.get(Skill, course.skill_id) is None:
-        raise api_error(400, "invalid_skill", "关联的技能包不存在")
     db.add(course)
     db.commit()
     db.refresh(course)
     audit(db, admin, "course.create", str(course.id), title=course.title)
-    return _course_admin_dict(db, course, db.get(Skill, course.skill_id) if course.skill_id else None, 0)
+    return _course_admin_dict(db, course, 0)
 
 
 @router.patch("/courses/{course_id}")
@@ -239,11 +266,6 @@ def update_course(course_id: int, payload: dict = Body(...), admin: User = Depen
         raise api_error(400, "type_immutable", "课程类型创建后不可修改")
     if "status" in payload and payload["status"] not in (ContentStatus.DRAFT, ContentStatus.ON, ContentStatus.OFF):
         raise api_error(400, "invalid_status", "无效状态")
-    if "skill_id" in payload:
-        sid = _opt_int(payload["skill_id"])
-        if sid is not None and db.get(Skill, sid) is None:
-            raise api_error(400, "invalid_skill", "关联的技能包不存在")
-        payload["skill_id"] = sid
     for key in ("price_cents", "valid_days", "trial_seconds", "trial_chapters", "sort"):
         if key in payload:
             payload[key] = max(0, _int(payload[key], key, 0)) if key in ("price_cents", "valid_days", "trial_seconds", "trial_chapters") else _int(payload[key], key, 0)
@@ -251,23 +273,83 @@ def update_course(course_id: int, payload: dict = Body(...), admin: User = Depen
         payload["title"] = str(payload["title"] or "").strip()[:150]
         if not payload["title"]:
             raise api_error(400, "invalid_title", "课程标题不能为空")
+    if "member_free" in payload:
+        payload["member_free"] = _bool(payload["member_free"], False)
+    if "member_free_level" in payload:
+        lvl = _int(payload["member_free_level"], "member_free_level", 1)
+        if lvl < 1:
+            raise api_error(400, "invalid_member_free_level", "会员免费最低等级必须 ≥ 1")
+        payload["member_free_level"] = lvl
     changed = _apply(course, payload, ("title", "cover", "price_cents", "intro", "valid_days", "trial_seconds",
-                                       "trial_chapters", "skill_id", "status", "sort"))
+                                       "trial_chapters", "status", "sort", "member_free", "member_free_level"))
     db.commit()
     db.refresh(course)
     if changed:
         audit(db, admin, "course.update", str(course.id), fields=changed)
     cnt = db.scalar(select(func.count()).select_from(Chapter).where(Chapter.course_id == course.id, Chapter.is_active == True)) or 0  # noqa: E712
-    return _course_admin_dict(db, course, db.get(Skill, course.skill_id) if course.skill_id else None, cnt)
+    return _course_admin_dict(db, course, cnt)
 
 
 # --------------------------------------------------------------------------- 章节
 
-def _chapter_admin_dict(ch: Chapter) -> dict:
+def _chapter_material_rows(db: DbSession, chapter_id: int) -> list[ChapterMaterial]:
+    return list(db.scalars(
+        select(ChapterMaterial).where(ChapterMaterial.chapter_id == chapter_id)
+        .order_by(ChapterMaterial.sort.asc(), ChapterMaterial.id.asc())
+    ).all())
+
+
+def _chapter_material_dict(m: ChapterMaterial) -> dict:
+    return {"id": m.id, "category": m.category, "name": m.name or "", "intro": m.intro or "",
+            "url": m.url or "", "content": m.content or "", "sort": m.sort or 0}
+
+
+def _sync_chapter_materials(db: DbSession, chapter_id: int, items) -> None:
+    if items is None:
+        items = []
+    if not isinstance(items, list):
+        raise api_error(400, "invalid_materials", "章节资料库数据格式不正确")
+    rows: list[ChapterMaterial] = []
+    for idx, x in enumerate(items):
+        if not isinstance(x, dict):
+            raise api_error(400, "invalid_materials", "章节资料库数据格式不正确")
+        cat = str(x.get("category") or "").strip()
+        if cat not in MaterialCategory.ALL:
+            raise api_error(400, "invalid_material_category", "资料类型不正确")
+        name = str(x.get("name") or "").strip()[:200]
+        intro = str(x.get("intro") or "").strip()
+        url = str(x.get("url") or "").strip()
+        content = str(x.get("content") or "")
+        if cat == MaterialCategory.PROMPT:
+            intro, url = "", ""
+            if not name and not content.strip():
+                continue
+            if not name:
+                raise api_error(400, "invalid_material_name", "请填写提示词标题")
+        else:
+            content = ""
+            if not name and not intro and not url:
+                continue
+            if not name:
+                raise api_error(400, "invalid_material_name", "请填写名称")
+            if url and not re.match(r"^https?://", url, re.I):
+                raise api_error(400, "invalid_material_url", "链接需以 http:// 或 https:// 开头")
+        rows.append(ChapterMaterial(
+            chapter_id=chapter_id, category=cat, name=name, intro=intro,
+            url=(url[:512] or None), content=content, sort=idx,
+        ))
+    for old in db.scalars(select(ChapterMaterial).where(ChapterMaterial.chapter_id == chapter_id)).all():
+        db.delete(old)
+    db.flush()
+    db.add_all(rows)
+
+
+def _chapter_admin_dict(db: DbSession, ch: Chapter) -> dict:
     return {
         "id": ch.id, "course_id": ch.course_id, "title": ch.title, "type": ch.type,
         "video_key": ch.video_key, "duration_sec": ch.duration_sec, "content_md": ch.content_md,
         "is_trial": bool(ch.is_trial), "sort": ch.sort, "updated_at": ch.updated_at.isoformat() + "Z",
+        "materials": [_chapter_material_dict(m) for m in _chapter_material_rows(db, ch.id)],
     }
 
 
@@ -285,7 +367,7 @@ def admin_chapters(course_id: int, _: User = Depends(require_admin), db: DbSessi
     rows = db.scalars(
         select(Chapter).where(Chapter.course_id == course_id, Chapter.is_active == True).order_by(Chapter.sort.asc(), Chapter.id.asc())  # noqa: E712
     ).all()
-    return {"items": [_chapter_admin_dict(ch) for ch in rows]}
+    return {"items": [_chapter_admin_dict(db, ch) for ch in rows]}
 
 
 @router.post("/courses/{course_id}/chapters")
@@ -313,10 +395,13 @@ def create_chapter(course_id: int, payload: dict = Body(...), admin: User = Depe
         ch.video_key = str(key)
         ch.duration_sec = meta["duration_sec"]
     db.add(ch)
+    db.flush()
+    if "materials" in payload:
+        _sync_chapter_materials(db, ch.id, payload.get("materials"))
     db.commit()
     db.refresh(ch)
     audit(db, admin, "chapter.create", str(ch.id), course_id=course.id, title=ch.title)
-    return _chapter_admin_dict(ch)
+    return _chapter_admin_dict(db, ch)
 
 
 @router.patch("/chapters/{chapter_id}")
@@ -346,11 +431,14 @@ def update_chapter(chapter_id: int, payload: dict = Body(...), admin: User = Dep
         data["video_key"] = str(payload["video_key"])
         data["duration_sec"] = meta["duration_sec"]
     changed = _apply(ch, data, tuple(data.keys()))
+    if "materials" in payload:
+        _sync_chapter_materials(db, ch.id, payload.get("materials"))
+        changed.append("materials")
     db.commit()
     db.refresh(ch)
     if changed:
         audit(db, admin, "chapter.update", str(ch.id), fields=changed)
-    return _chapter_admin_dict(ch)
+    return _chapter_admin_dict(db, ch)
 
 
 @router.delete("/chapters/{chapter_id}")
@@ -378,13 +466,12 @@ def reorder_chapters(course_id: int, payload: dict = Body(...), admin: User = De
 
 # --------------------------------------------------------------------------- 资源
 
-def _resource_admin_dict(r: Resource, skill: Skill | None, course: Course | None) -> dict:
+def _resource_admin_dict(r: Resource, course: Course | None) -> dict:
     return {
         "id": r.id, "title": r.title, "description": r.description, "cover": r.cover,
         "file_key": r.file_key, "file_name": r.file_name, "file_size": r.file_size, "file_ext": r.file_ext,
-        "price_beans": r.price_beans, "course_id": r.course_id, "skill_id": r.skill_id, "status": r.status,
+        "price_beans": r.price_beans, "course_id": r.course_id, "status": r.status,
         "sort": r.sort, "download_count": r.download_count,
-        "skill": {"id": skill.id, "name": skill.name} if skill else None,
         "course": {"id": course.id, "title": course.title} if course else None,
         "updated_at": r.updated_at.isoformat() + "Z",
     }
@@ -393,10 +480,8 @@ def _resource_admin_dict(r: Resource, skill: Skill | None, course: Course | None
 @router.get("/resources")
 def admin_resources(_: User = Depends(require_admin), db: DbSession = Depends(get_db)):
     rows = db.scalars(select(Resource).order_by(Resource.id.desc())).all()
-    skills = {s.id: s for s in db.scalars(select(Skill)).all()}
     courses = {c.id: c for c in db.scalars(select(Course)).all()}
-    return {"items": [_resource_admin_dict(r, skills.get(r.skill_id) if r.skill_id else None,
-                                            courses.get(r.course_id) if r.course_id else None) for r in rows]}
+    return {"items": [_resource_admin_dict(r, courses.get(r.course_id) if r.course_id else None) for r in rows]}
 
 
 @router.post("/resources")
@@ -412,20 +497,18 @@ def create_resource(payload: dict = Body(...), admin: User = Depends(require_adm
         file_key=file_key, file_name=str(payload.get("file_name") or file_key.rsplit("/", 1)[-1])[:255],
         file_size=_int(payload.get("file_size"), "file_size", 0), file_ext=str(payload.get("file_ext") or "")[:16],
         price_beans=max(0, _int(payload.get("price_beans"), "price_beans", 0)),
-        course_id=_opt_int(payload.get("course_id")), skill_id=_opt_int(payload.get("skill_id")),
+        course_id=_opt_int(payload.get("course_id")),
         status=str(payload.get("status") or ContentStatus.DRAFT), sort=_int(payload.get("sort"), "sort", 0),
     )
     if r.status not in (ContentStatus.DRAFT, ContentStatus.ON, ContentStatus.OFF):
         raise api_error(400, "invalid_status", "无效状态")
     if r.course_id is not None and db.get(Course, r.course_id) is None:
         raise api_error(400, "invalid_course", "关联课程不存在")
-    if r.skill_id is not None and db.get(Skill, r.skill_id) is None:
-        raise api_error(400, "invalid_skill", "关联技能包不存在")
     db.add(r)
     db.commit()
     db.refresh(r)
     audit(db, admin, "resource.create", str(r.id), title=r.title)
-    return _resource_admin_dict(r, db.get(Skill, r.skill_id) if r.skill_id else None, db.get(Course, r.course_id) if r.course_id else None)
+    return _resource_admin_dict(r, db.get(Course, r.course_id) if r.course_id else None)
 
 
 @router.patch("/resources/{resource_id}")
@@ -439,23 +522,21 @@ def update_resource(resource_id: int, payload: dict = Body(...), admin: User = D
         payload["price_beans"] = max(0, _int(payload["price_beans"], "price_beans", 0))
     if "sort" in payload:
         payload["sort"] = _int(payload["sort"], "sort", 0)
-    for key in ("course_id", "skill_id"):
-        if key in payload:
-            val = _opt_int(payload[key])
-            model = Course if key == "course_id" else Skill
-            if val is not None and db.get(model, val) is None:
-                raise api_error(400, "invalid_ref", f"{key} 指向的对象不存在")
-            payload[key] = val
+    if "course_id" in payload:
+        val = _opt_int(payload["course_id"])
+        if val is not None and db.get(Course, val) is None:
+            raise api_error(400, "invalid_ref", "course_id 指向的对象不存在")
+        payload["course_id"] = val
     if "title" in payload:
         payload["title"] = str(payload["title"] or "").strip()[:150]
         if not payload["title"]:
             raise api_error(400, "invalid_title", "资源标题不能为空")
-    changed = _apply(r, payload, ("title", "description", "cover", "price_beans", "course_id", "skill_id", "status", "sort"))
+    changed = _apply(r, payload, ("title", "description", "cover", "price_beans", "course_id", "status", "sort"))
     db.commit()
     db.refresh(r)
     if changed:
         audit(db, admin, "resource.update", str(r.id), fields=changed)
-    return _resource_admin_dict(r, db.get(Skill, r.skill_id) if r.skill_id else None, db.get(Course, r.course_id) if r.course_id else None)
+    return _resource_admin_dict(r, db.get(Course, r.course_id) if r.course_id else None)
 
 
 @router.delete("/resources/{resource_id}")
@@ -471,28 +552,22 @@ def delete_resource(resource_id: int, admin: User = Depends(require_admin), db: 
 
 # --------------------------------------------------------------------------- 技能包
 
-def _skill_admin_dict(s: Skill, course_count: int, resource_count: int) -> dict:
+def _skill_admin_dict(s: Skill) -> dict:
     return {
         "id": s.id, "name": s.name, "slug": s.slug, "icon": s.icon, "cover": s.cover, "color": s.color,
-        "summary": s.summary, "description_md": s.description_md, "use_cases": s.use_cases,
-        "install_guide": s.install_guide, "tags": tags_list(s.tags), "version": s.version, "source_url": s.source_url,
+        "summary": s.summary, "description_md": s.description_md, "tags": tags_list(s.tags),
+        "version": s.version, "source_url": s.source_url,
         "price_beans": s.price_beans, "file_key": s.file_key, "file_name": s.file_name, "file_size": s.file_size,
         "file_ext": s.file_ext, "featured": bool(s.featured), "sort": s.sort, "status": s.status,
-        "view_count": s.view_count, "course_count": course_count, "resource_count": resource_count,
+        "view_count": s.view_count,
         "updated_at": s.updated_at.isoformat() + "Z",
     }
-
-
-def _skill_ref_counts(db: DbSession, skill_id: int) -> tuple[int, int]:
-    c = db.scalar(select(func.count()).select_from(Course).where(Course.skill_id == skill_id)) or 0
-    r = db.scalar(select(func.count()).select_from(Resource).where(Resource.skill_id == skill_id)) or 0
-    return int(c), int(r)
 
 
 @router.get("/skills")
 def admin_skills(_: User = Depends(require_admin), db: DbSession = Depends(get_db)):
     rows = db.scalars(select(Skill).order_by(Skill.sort.asc(), Skill.id.desc())).all()
-    return {"items": [_skill_admin_dict(s, *_skill_ref_counts(db, s.id)) for s in rows]}
+    return {"items": [_skill_admin_dict(s) for s in rows]}
 
 
 def _clean_tags(raw) -> str:
@@ -530,7 +605,7 @@ def _skill_fields(payload: dict, db: DbSession, existing_id: int | None = None) 
         data["status"] = payload["status"]
     if "featured" in payload:
         data["featured"] = bool(payload["featured"])
-    for key in ("icon", "cover", "color", "summary", "description_md", "use_cases", "install_guide", "version", "source_url"):
+    for key in ("icon", "cover", "color", "summary", "description_md", "version", "source_url"):
         if key in payload:
             data[key] = payload[key]
     # 附件（先走 /api/admin/uploads?kind=skill 上传，再把这些字段绑定到技能包）
@@ -555,7 +630,7 @@ def create_skill(payload: dict = Body(...), admin: User = Depends(require_admin)
     db.commit()
     db.refresh(s)
     audit(db, admin, "skill.create", str(s.id), slug=s.slug)
-    return _skill_admin_dict(s, 0, 0)
+    return _skill_admin_dict(s)
 
 
 @router.patch("/skills/{skill_id}")
@@ -569,7 +644,7 @@ def update_skill(skill_id: int, payload: dict = Body(...), admin: User = Depends
     db.refresh(s)
     if changed:
         audit(db, admin, "skill.update", str(s.id), fields=changed)
-    return _skill_admin_dict(s, *_skill_ref_counts(db, s.id))
+    return _skill_admin_dict(s)
 
 
 @router.delete("/skills/{skill_id}")
@@ -876,13 +951,24 @@ def beans_reconcile(_: User = Depends(require_admin), db: DbSession = Depends(ge
 
 # --------------------------------------------------------------------------- 订单
 
-def _order_admin_dict(o: Order, user: User | None, course: Course | None) -> dict:
+def _order_admin_dict(o: Order, user: User | None, course: Course | None,
+                      level: MemberLevel | None = None, operator: User | None = None,
+                      camp=None) -> dict:
     return {
         "order_no": o.order_no, "user_id": o.user_id,
         "user": (user.nickname or f"#{user.id}") if user else None,
         "phone": user.phone if user else None,
+        "order_type": o.order_type or OrderType.COURSE,
         "course_id": o.course_id, "course": course.title if course else None,
+        "camp_id": o.camp_id, "camp": camp.title if camp else None,
+        "level_id": o.level_id, "level": level.name if level else None,
+        "period_type": o.period_type,
         "amount_cents": o.amount_cents, "status": o.status,
+        "source": o.source or OrderSource.ONLINE,
+        "operator_id": o.operator_id,
+        "operator": (operator.nickname or f"#{operator.id}") if operator else None,
+        "remark": o.remark or "",
+        "voucher_key": o.voucher_key,
         "created_at": o.created_at.isoformat() + "Z",
         "paid_at": o.paid_at.isoformat() + "Z" if o.paid_at else None,
         "closed_at": o.closed_at.isoformat() + "Z" if o.closed_at else None,
@@ -892,6 +978,8 @@ def _order_admin_dict(o: Order, user: User | None, course: Course | None) -> dic
 @router.get("/orders")
 def admin_orders(
     status: str = "",
+    source: str = "",
+    order_type: str = "",
     q: str = "",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -905,13 +993,38 @@ def admin_orders(
             stmt = stmt.where(Order.status == int(status))
         except ValueError:
             raise api_error(400, "invalid_status", "状态必须是 0/1/2/3")
+    if source in (OrderSource.ONLINE, OrderSource.OFFLINE):
+        stmt = stmt.where(Order.source == source)
+    elif source:
+        raise api_error(400, "invalid_source", "来源仅支持 online / offline")
+    if order_type in (OrderType.COURSE, OrderType.MEMBER, OrderType.CAMP):
+        stmt = stmt.where(Order.order_type == order_type)
+    elif order_type:
+        raise api_error(400, "invalid_order_type", "类型仅支持 course / member / camp")
     if q.strip():
-        stmt = stmt.where(Order.order_no.like(f"%{q.strip()}%"))
+        kw = f"%{q.strip()}%"
+        stmt = stmt.where(or_(
+            Order.order_no.like(kw),
+            Order.user_id.in_(select(User.id).where(or_(User.nickname.like(kw), User.phone.like(kw)))),
+        ))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Order.id.desc()).offset(offset).limit(limit)).all()
-    users = {u.id: u for u in db.scalars(select(User).where(User.id.in_({o.user_id for o in rows}))).all()} if rows else {}
-    courses = {c.id: c for c in db.scalars(select(Course).where(Course.id.in_({o.course_id for o in rows}))).all()} if rows else {}
-    return {"total": total, "items": [_order_admin_dict(o, users.get(o.user_id), courses.get(o.course_id)) for o in rows]}
+    uid_set = {o.user_id for o in rows} | {o.operator_id for o in rows if o.operator_id}
+    users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(uid_set))).all()} if uid_set else {}
+    cids = {o.course_id for o in rows if o.course_id}
+    courses = {c.id: c for c in db.scalars(select(Course).where(Course.id.in_(cids))).all()} if cids else {}
+    lids = {o.level_id for o in rows if o.level_id}
+    levels = {l.id: l for l in db.scalars(select(MemberLevel).where(MemberLevel.id.in_(lids))).all()} if lids else {}
+    from ..models import Camp as _Camp
+    camp_ids = {o.camp_id for o in rows if o.camp_id}
+    camps = {c.id: c for c in db.scalars(select(_Camp).where(_Camp.id.in_(camp_ids))).all()} if camp_ids else {}
+    items = [
+        _order_admin_dict(o, users.get(o.user_id), courses.get(o.course_id),
+                          levels.get(o.level_id), users.get(o.operator_id) if o.operator_id else None,
+                          camps.get(o.camp_id) if o.camp_id else None)
+        for o in rows
+    ]
+    return {"total": total, "items": items}
 
 
 @router.post("/orders/{order_no}/close")
@@ -936,9 +1049,13 @@ def admin_refund_order(order_no: str, admin: User = Depends(require_admin), db: 
     if o.status != OrderStatus.PAID:
         raise api_error(409, "order_not_paid", "只有已支付订单可以退款标记")
     o.status = OrderStatus.REFUNDED
+    revoked = 0
+    if (o.order_type or OrderType.COURSE) == OrderType.MEMBER:
+        # 会员订单退款：同步撤销对应会员记录（不自动重算其它顺延单）
+        revoked = members.revoke_memberships_for_order(db, o.id)
     db.commit()
-    audit(db, admin, "order.refund", order_no, amount_cents=o.amount_cents)
-    return {"ok": True, "status": o.status}
+    audit(db, admin, "order.refund", order_no, amount_cents=o.amount_cents, revoked_memberships=revoked)
+    return {"ok": True, "status": o.status, "revoked_memberships": revoked}
 
 
 # --------------------------------------------------------------------------- 学员
@@ -956,9 +1073,14 @@ def admin_users(q: str = "", limit: int = Query(50, ge=1, le=200), offset: int =
     paid_counts = dict(db.execute(select(Order.user_id, func.count()).where(Order.user_id.in_(ids), Order.status == OrderStatus.PAID).group_by(Order.user_id)).all()) if ids else {}
     items = []
     for u in rows:
+        mem = members.current_membership(db, u.id)
         items.append({
             "id": u.id, "nickname": u.nickname, "phone": u.phone, "email": u.email, "avatar": u.avatar,
             "role": u.role, "beans": u.beans, "status": u.status,
+            "member_rank": mem.get("rank") or 0,
+            "member_level": mem.get("level_name") if (mem.get("rank") or 0) > 0 else "",
+            "member_expire_at": mem.get("expire_at"),
+            "member_is_lifetime": bool(mem.get("is_lifetime")),
             "created_at": u.created_at.isoformat() + "Z",
             "last_login_at": u.last_login_at.isoformat() + "Z" if u.last_login_at else None,
             "paid_orders": int(paid_counts.get(u.id, 0)),
@@ -976,14 +1098,31 @@ def admin_user_detail(user_id: int, _: User = Depends(require_admin), db: DbSess
     unlocks = db.scalars(select(ResourceUnlock).where(ResourceUnlock.user_id == u.id).order_by(ResourceUnlock.id.desc()).limit(50)).all()
     skill_unlocks = db.scalars(select(SkillUnlock).where(SkillUnlock.user_id == u.id).order_by(SkillUnlock.id.desc()).limit(50)).all()
     courses = {c.id: c for c in db.scalars(select(Course)).all()}
+    from ..models import Camp as _Camp2
+    camps_map = {x.id: x for x in db.scalars(select(_Camp2)).all()}
     names = {r.id: r.title for r in db.scalars(select(Resource).where(Resource.id.in_({x.resource_id for x in unlocks}))).all()} if unlocks else {}
     sks = {s.id: s.name for s in db.scalars(select(Skill).where(Skill.id.in_({x.skill_id for x in skill_unlocks}))).all()} if skill_unlocks else {}
+    membership_rows = db.scalars(
+        select(UserMembership).where(UserMembership.user_id == u.id).order_by(UserMembership.id.desc()).limit(50)
+    ).all()
+    levels_map = {l.id: l for l in db.scalars(select(MemberLevel)).all()}
     return {
         "user": {"id": u.id, "nickname": u.nickname, "phone": u.phone, "email": u.email, "role": u.role,
                  "beans": u.beans, "status": u.status, "sso_sub": u.sso_sub,
                  "created_at": u.created_at.isoformat() + "Z",
                  "last_login_at": u.last_login_at.isoformat() + "Z" if u.last_login_at else None},
+        "membership": members.current_membership(db, u.id),
+        "sessions": [sessions_mod.session_dict(s) for s in sessions_mod.list_active_sessions(db, u.id)],
+        "memberships": [
+            {**members.membership_dict(m), "level_id": m.level_id,
+             "level_name": m.level_name or (levels_map[m.level_id].name if m.level_id in levels_map else "")}
+            for m in membership_rows
+        ],
         "orders": [{"order_no": o.order_no, "course": courses[o.course_id].title if o.course_id in courses else None,
+                    "camp": camps_map[o.camp_id].title if o.camp_id in camps_map else None,
+                    "order_type": o.order_type or OrderType.COURSE,
+                    "level": levels_map[o.level_id].name if o.level_id in levels_map else None,
+                    "source": o.source or OrderSource.ONLINE,
                     "amount_cents": o.amount_cents, "status": o.status,
                     "created_at": o.created_at.isoformat() + "Z"} for o in orders],
         "ledger": [{"delta": x.delta, "balance_after": x.balance_after, "biz_type": x.biz_type, "remark": x.remark,
@@ -1009,6 +1148,31 @@ def admin_user_status(user_id: int, payload: dict = Body(...), admin: User = Dep
     db.commit()
     audit(db, admin, "user.status", str(u.id), status=status)
     return {"ok": True, "status": status}
+
+
+@router.patch("/users/{user_id}/role")
+def admin_user_role(user_id: int, payload: dict = Body(...), admin: User = Depends(require_admin), db: DbSession = Depends(get_db)):
+    """手动调整站点角色（admin / user）。用户下次通过 SSO 登录时会以 SSO 下发的 sso_role 为准再同步。"""
+    u = db.get(User, user_id)
+    if u is None:
+        raise api_error(404, "user_not_found", "用户不存在")
+    role = payload.get("role")
+    if role not in (Role.ADMIN, Role.USER):
+        raise api_error(400, "invalid_role", "角色仅支持 admin / user")
+    if u.id == admin.id and role != Role.ADMIN:
+        raise api_error(400, "cannot_demote_self", "不能取消自己的管理员身份")
+    if u.role == Role.ADMIN and role != Role.ADMIN:
+        others = db.scalar(
+            select(func.count()).select_from(User).where(
+                User.role == Role.ADMIN, User.id != u.id, User.status == UserStatus.ACTIVE
+            )
+        ) or 0
+        if others == 0:
+            raise api_error(400, "last_admin", "至少保留一名管理员")
+    u.role = role
+    db.commit()
+    audit(db, admin, "user.role", str(u.id), role=role)
+    return {"ok": True, "role": role}
 
 
 # --------------------------------------------------------------------------- 站点设置 / 审计
@@ -1042,6 +1206,21 @@ def put_admin_settings(payload: dict = Body(...), admin: User = Depends(require_
             raise api_error(400, "invalid_value", "订单过期小时数需在 1~720 之间")
         ss.set_setting(db, "order_expire_hours", str(v))
         changed.append("order_expire_hours")
+    if "ui_template" in payload:
+        v = str(payload["ui_template"] or "").strip()
+        if v not in ss.UI_TEMPLATES:
+            raise api_error(400, "invalid_value", "不支持的前台 UI 模板")
+        ss.set_setting(db, "ui_template", v)
+        changed.append("ui_template")
+    if "nav_items" in payload:
+        items = payload.get("nav_items")
+        if not isinstance(items, list):
+            raise api_error(400, "invalid_value", "nav_items 需为数组")
+        try:
+            ss.save_nav_config(db, items)
+        except ValueError as exc:
+            raise api_error(400, "invalid_value", str(exc))
+        changed.append("nav_items")
     db.commit()
     audit(db, admin, "settings.update", "", fields=changed)
     return ss.admin_settings_dict(db)

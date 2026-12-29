@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>博客 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
-<div class="container" style="padding-top:24px;max-width:860px" id="page"><div class="skeleton" style="height:320px"></div></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:320px"></div></div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('博客');
 document.addEventListener('DOMContentLoaded', async () => {
   const slug = decodeURIComponent(location.pathname.split('/').pop());
   const box = document.getElementById('page');
   let p;
   try { p = await SL.api(`/api/blog/posts/${encodeURIComponent(slug)}`); }
   catch (e) { box.innerHTML = `<div class="empty card"><div class="big">📝</div><h3>文章不存在或已下线</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn btn-primary" href="/blog">返回博客列表</a></div>`; return; }
-  document.title = `${p.title} · 博客 · ShortcutLearning`;
+  SL.setTitle(`${p.title} · 博客`);
   const cover = p.cover ? `<img src="${SL.esc(p.cover)}" alt="">` : `<span style="font-size:54px">${SL.esc(p.emoji || '📝')}</span>`;
   const tags = (p.tags || []).map((t) => `<a class="tag tag-gray" href="/blog?tag=${encodeURIComponent(t)}">${SL.esc(t)}</a>`).join('');
   const navLink = (it, dir) => it ? `<a class="card pad-sm b-navcard" href="/blog/${encodeURIComponent(it.slug)}"><span class="muted small">${dir === 'prev' ? '← 上一篇' : '下一篇 →'}</span><b>${SL.esc(it.title)}</b></a>` : '<span></span>';

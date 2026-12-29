@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>收银台 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
-<div class="container" style="padding-top:40px;max-width:520px">
+<div class="container" style="padding-top:40px">
   <div class="card pad" id="pay-box" style="padding:30px"><div class="skeleton" style="height:180px"></div></div>
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('收银台');
 document.addEventListener('DOMContentLoaded', async () => {
   const orderNo = SL.qs('order_no') || '';
   const box = document.getElementById('pay-box');
@@ -28,24 +29,47 @@ document.addEventListener('DOMContentLoaded', async () => {
   function stop() { if (polling) { clearInterval(polling); polling = null; } if (timer) { clearInterval(timer); timer = null; } }
 
   function render() {
-    const course = order.course || {};
+    const isMember = order.order_type === 'member';
+    const isCamp = order.order_type === 'camp';
+    const label = isMember ? (order.level && order.level.name) || '会员'
+      : isCamp ? ((order.camp && order.camp.title) || '行动营')
+      : ((order.course && order.course.title) || '');
+    const campUrl = order.camp ? `/camp/${order.camp.slug}` : '/camps';
     if (order.status === 1) {
       stop();
+      if (isMember) {
+        box.innerHTML = `<div class="center"><div style="font-size:48px">🎉</div><h2 style="margin:8px 0">支付成功，会员已开通</h2>
+          <p class="muted">「${SL.esc(label)}」已生效，可在「我的会员」查看有效期与权益</p>
+          <div class="row" style="justify-content:center"><a class="btn btn-pink btn-lg" href="/me/membership">立即查看 →</a><a class="btn" href="/vip">会员中心</a></div></div>`;
+        setTimeout(() => { location.href = '/me/membership'; }, 1500);
+        return;
+      }
+      if (isCamp) {
+        box.innerHTML = `<div class="center"><div style="font-size:48px">🎉</div><h2 style="margin:8px 0">支付成功，已加入行动营</h2>
+          <p class="muted">「${SL.esc(label)}」报名成功，现在可以进入营内学习了</p>
+          <div class="row" style="justify-content:center"><a class="btn btn-pink btn-lg" href="${campUrl}/room">进入行动营 →</a><a class="btn" href="${campUrl}">查看详情</a></div></div>`;
+        setTimeout(() => { location.href = `${campUrl}/room`; }, 1500);
+        return;
+      }
       box.innerHTML = `<div class="center"><div style="font-size:48px">🎉</div><h2 style="margin:8px 0">支付成功，课程已开通</h2>
-        <p class="muted">《${SL.esc(course.title || '')}》已经加入「我的课程」</p>
-        <div class="row" style="justify-content:center"><a class="btn btn-pink btn-lg" href="/learn/${order.course_id}">立即去学习 →</a><a class="btn" href="/me">我的课程</a></div></div>`;
-      setTimeout(() => { if (document.querySelector('a[href^="/learn/"]')) location.href = `/learn/${order.course_id}`; }, 1500);
+        <p class="muted">《${SL.esc(label)}》已经加入「我的课程」</p>
+        <div class="row" style="justify-content:center"><a class="btn btn-pink btn-lg" href="/course/${order.course_id}">立即去学习 →</a><a class="btn" href="/me">我的课程</a></div></div>`;
+      setTimeout(() => { if (document.querySelector('a[href^="/course/"]')) location.href = `/course/${order.course_id}`; }, 1500);
       return;
     }
     if (order.status === 3 || order.status === 2) {
       stop();
-      box.innerHTML = `<div class="center"><div style="font-size:40px">⌛</div><h2>订单${order.status === 2 ? '已退款' : '已关闭'}</h2><p class="muted">请重新下单</p>
-        <a class="btn btn-pink" href="/course/${order.course_id}">返回课程重新购买</a></div>`;
+      box.innerHTML = isMember
+        ? `<div class="center"><div style="font-size:40px">⌛</div><h2>订单${order.status === 2 ? '已退款' : '已关闭'}</h2><p class="muted">请重新选择会员方案</p><a class="btn btn-pink" href="/vip">返回会员中心</a></div>`
+        : isCamp
+          ? `<div class="center"><div style="font-size:40px">⌛</div><h2>订单${order.status === 2 ? '已退款' : '已关闭'}</h2><p class="muted">请重新报名</p><a class="btn btn-pink" href="${campUrl}">返回行动营</a></div>`
+          : `<div class="center"><div style="font-size:40px">⌛</div><h2>订单${order.status === 2 ? '已退款' : '已关闭'}</h2><p class="muted">请重新下单</p><a class="btn btn-pink" href="/course/${order.course_id}">返回课程重新购买</a></div>`;
       return;
     }
     box.innerHTML = `
       <div class="row between" style="margin-bottom:6px"><span class="tag tag-yellow">待支付</span><span class="muted small mono">${SL.esc(order.order_no)}</span></div>
-      <h2 style="margin:8px 0 4px">${SL.esc(course.title || '课程订单')}</h2>
+      <h2 style="margin:8px 0 4px">${SL.esc(label || (isMember ? '会员订单' : isCamp ? '行动营订单' : '课程订单'))}</h2>
+      ${isMember ? `<div class="muted small">${SL.esc({ yearly: '年卡 · 有效期 1 年', lifetime: '终身卡 · 永久有效' }[order.period_type] || '')}</div>` : ''}
       <div class="price-big" style="margin:14px 0">${SL.money(order.amount_cents)}</div>
       <div class="kv"><span class="k">剩余支付时间</span><span id="countdown">--</span></div>
       <div class="kv"><span class="k">订单创建时间</span><span>${SL.fmtTime(order.created_at)}</span></div>
@@ -54,7 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         : `请使用微信扫描下方支付链接对应的二维码完成支付（Native 支付）。<div class="mono small" style="word-break:break-all;margin-top:6px">${SL.esc(order.code_url || '')}</div>`}</div>
       ${mock ? '<button class="btn btn-pink btn-lg btn-block" id="mock-pay">模拟支付成功（测试）</button>' : ''}
       <div class="row" style="margin-top:12px;justify-content:center">
-        <button class="btn" id="close-btn">取消订单</button><a class="btn" href="/course/${order.course_id}">返回课程</a></div>`;
+        <button class="btn" id="close-btn">取消订单</button>${isMember ? '<a class="btn" href="/vip">返回会员中心</a>' : isCamp ? `<a class="btn" href="${campUrl}">返回行动营</a>` : `<a class="btn" href="/course/${order.course_id}">返回课程</a>`}</div>`;
 
     const mp = document.getElementById('mock-pay');
     if (mp) mp.onclick = async () => {

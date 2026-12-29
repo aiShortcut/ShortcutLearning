@@ -3,9 +3,63 @@
   const SL = {};
   SL.user = null;
   SL.site = null;
+  SL._titlePage = '';
+  SL._titleHome = false;
+  /* 站点名称 / 副标题统一取后台「站点设置」下发的 site 配置（未加载或为空时回退默认值） */
+  SL.siteName = function () { return (SL.site && SL.site.name) || 'ShortcutLearning'; };
+  SL.siteTagline = function () { return (SL.site && SL.site.tagline) || '学快捷键 · 玩 Agent 技能包'; };
+  SL.setTitle = function (pageTitle, isHome) {
+    SL._titlePage = pageTitle || '';
+    SL._titleHome = !!isHome;
+    SL.applyTitle();
+  };
+  SL.TEMPLATES = ['classic', 'timedao'];
+  /* 前台 UI 模板：仅作用于前台页面；后台管理固定经典样式，不受模板切换影响。 */
+  SL.applyTemplate = function (template) {
+    if (location.pathname.startsWith('/admin')) return;
+    let chosen = SL.TEMPLATES.includes(template) ? template : null;
+    const preview = new URLSearchParams(location.search).get('ui');
+    if (SL.TEMPLATES.includes(preview)) chosen = preview;
+    if (!chosen) {
+      try { const cached = localStorage.getItem('sl_ui_template'); if (SL.TEMPLATES.includes(cached)) chosen = cached; } catch (e) {}
+    }
+    chosen = chosen || 'classic';
+    if (chosen === 'timedao') document.documentElement.setAttribute('data-theme', 'timedao');
+    else document.documentElement.removeAttribute('data-theme');
+    document.documentElement.setAttribute('data-ui-template', chosen);
+  };
+  SL.applyTitle = function () {
+    const name = SL.siteName();
+    if (SL._titleHome) {
+      const tag = SL.siteTagline();
+      document.title = tag ? `${name} · ${tag}` : name;
+      return;
+    }
+    if (SL._titlePage) document.title = `${SL._titlePage} · ${name}`;
+  };
+  /* 把配置值同步到页面标记：data-site-name（站点名称）、data-site-tagline（副标题）与浏览器标题 */
+  SL.applySite = function () {
+    SL.applyTitle();
+    SL.applyTemplate(SL.site && SL.site.ui_template);
+    document.querySelectorAll('[data-site-name]').forEach((el) => { el.textContent = SL.siteName(); });
+    document.querySelectorAll('[data-site-tagline]').forEach((el) => { el.textContent = SL.siteTagline(); });
+  };
 
   SL.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   SL.qs = (name) => new URLSearchParams(location.search).get(name);
+  /* 前台始终挂载新模板样式表（样式只在 html[data-theme="timedao"] 下生效）；后台页面不加载。 */
+  if (!location.pathname.startsWith('/admin') && !document.getElementById('theme-timedao-css')) {
+    const tl = document.createElement('link');
+    tl.id = 'theme-timedao-css'; tl.rel = 'stylesheet'; tl.href = '/assets/theme-timedao.css?v=20261229ad';
+    document.head.appendChild(tl);
+  }
+  (function initTemplateEarly() {
+    if (location.pathname.startsWith('/admin')) return;
+    const preview = SL.qs('ui');
+    let cached = null;
+    try { cached = localStorage.getItem('sl_ui_template'); } catch (e) {}
+    SL.applyTemplate(SL.TEMPLATES.includes(preview) ? preview : cached);
+  })();
   /* 头像：有 SSO 同步来的头像就走同源代理 /api/media/avatar/{id}?v=版本号，图片盖在首字上；
      无头像或加载失败（img 被 onerror 移除）时露出底下的昵称首字。 */
   SL.avatarHtml = function (u, cls = '', style = '') {
@@ -48,6 +102,14 @@
     if (!resp.ok) {
       const err = new Error((data && (data.message || data.detail)) || `请求失败（${resp.status}）`);
       err.status = resp.status; err.code = data && data.code; err.data = data;
+      /* 会话失效 / 被踢 / 未登录：统一提示并回登录页（/api/auth/* 由调用方自行处理，避免登录页循环跳转） */
+      if (resp.status === 401 && !path.startsWith('/api/auth/')) {
+        const code = err.code || 'not_authenticated';
+        if (!location.pathname.startsWith('/login')) {
+          const next = location.pathname + location.search;
+          location.href = `/login?err=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`;
+        }
+      }
       throw err;
     }
     return data;
@@ -89,15 +151,57 @@
       blocks.push(`<pre><button class="copy" type="button">复制</button><code>${code.replace(/\n$/, '')}</code></pre>`);
       return `\u0000BLOCK${blocks.length - 1}\u0000`;
     });
-    text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => (/^(\/|https?:\/\/)/.test(url) ? `<img alt="${alt}" src="${url}">` : alt));
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => (/^(\/|https?:\/\/)/.test(url) ? `<a href="${url}" target="_blank" rel="noopener">${label}</a>` : label));
-    text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    const inlineFmt = (s) => s
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => (/^(\/|https?:\/\/)/.test(url) ? `<img alt="${alt}" src="${url}">` : alt))
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => (/^(\/|https?:\/\/)/.test(url) ? `<a href="${url}" target="_blank" rel="noopener">${label}</a>` : label))
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    const splitRow = (line) => {
+      let s = line.trim();
+      if (s.startsWith('|')) s = s.slice(1);
+      if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+      const cells = []; let cur = '';
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue; }
+        if (ch === '|') { cells.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      cells.push(cur.trim());
+      return cells;
+    };
+    const isTableDelim = (line) => {
+      if (!line || !line.includes('|')) return false;
+      const cells = splitRow(line);
+      return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+    };
+    const lines = text.split('\n');
+    const outLines = [];
+    const tables = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.includes('|') && i + 1 < lines.length && isTableDelim(lines[i + 1])) {
+        const header = splitRow(line);
+        const aligns = splitRow(lines[i + 1]).map((c) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : ''));
+        let j = i + 2;
+        const rows = [];
+        while (j < lines.length && lines[j].trim() && lines[j].includes('|')) { rows.push(splitRow(lines[j])); j++; }
+        const attr = (idx) => (aligns[idx] ? ` style="text-align:${aligns[idx]}"` : '');
+        const headHtml = `<tr>${header.map((c, idx) => `<th${attr(idx)}>${inlineFmt((c || '').trim())}</th>`).join('')}</tr>`;
+        const bodyHtml = rows.map((r) => `<tr>${Array.from({ length: header.length }, (_, idx) => `<td${attr(idx)}>${inlineFmt((r[idx] || '').trim())}</td>`).join('')}</tr>`).join('');
+        tables.push(`<div class="md-table-wrap"><table><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table></div>`);
+        outLines.push(`\u0000TABLE${tables.length - 1}\u0000`);
+        i = j - 1;
+        continue;
+      }
+      outLines.push(line);
+    }
+    text = inlineFmt(outLines.join('\n'));
     text = text.replace(/(^|\n)###\s*(.+)/g, '$1<h3>$2</h3>').replace(/(^|\n)##\s*(.+)/g, '$1<h2>$2</h2>').replace(/(^|\n)#\s*(.+)/g, '$1<h1>$2</h1>');
     text = text.replace(/(^|\n)((?:&gt;\s*.+\n?)+)/g, (m, p, body) => p + '<blockquote>' + body.replace(/&gt;\s?/g, '').replace(/\n/g, '<br>') + '</blockquote>');
     text = text.replace(/(^|\n)((?:[-*]\s+.+\n?)+)/g, (m, p, body) => p + '<ul>' + body.split('\n').filter(Boolean).map((l) => '<li>' + l.replace(/^[-*]\s+/, '') + '</li>').join('') + '</ul>');
     text = text.replace(/(^|\n)((?:\d+\.\s+.+\n?)+)/g, (m, p, body) => p + '<ol>' + body.split('\n').filter(Boolean).map((l) => '<li>' + l.replace(/^\d+\.\s+/, '') + '</li>').join('') + '</ol>');
     text = text.replace(/\n/g, '<br>');
+    text = text.replace(/\u0000TABLE(\d+)\u0000/g, (m, i) => tables[Number(i)]);
     text = text.replace(/\u0000BLOCK(\d+)\u0000/g, (m, i) => blocks[Number(i)]);
     return text;
   };
@@ -118,6 +222,7 @@
       try {
         const data = await SL.api('/api/auth/me');
         SL.user = data.user; SL.site = data.site; SL.checkin = data.checkin;
+        SL.applySite();
       } catch (e) { SL.user = null; SL.site = null; }
       finally { SL._meInflight = null; }
       return SL.user;
@@ -128,6 +233,7 @@
   SL.activeNav = function () {
     const p = location.pathname;
     if (p === '/') return '/';
+    if (p.startsWith('/camp')) return '/camps';
     if (p.startsWith('/course')) return '/courses';
     if (p.startsWith('/resource')) return '/resources';
     if (p.startsWith('/skill')) return '/skills';
@@ -135,9 +241,12 @@
     if (p.startsWith('/blog')) return '/blog';
     if (p.startsWith('/about')) return '/about';
     if (p.startsWith('/learn')) return '/courses';
+    if (p.startsWith('/vip')) return '/vip';
     if (p.startsWith('/me')) return '/me';
     return '';
   };
+  SL.SOURCE_LABEL = { online: '线上支付', offline: '线下人工' };
+  SL.sourceLabel = (s) => SL.SOURCE_LABEL[s] || s || '-';
 
   SL.mountHeader = async function () {
     const el = document.getElementById('site-header');
@@ -145,7 +254,11 @@
     await SL.loadMe();
     const active = SL.activeNav();
     const u = SL.user;
-    const nav = [['/', '首页'], ['/courses', '课程'], ['/skills', 'Skills'], ['/resources', '资源库'], ['/projects', '生态'], ['/blog', '博客'], ['/about', '关于']]
+    const navVis = {};
+    ((SL.site && SL.site.nav) || []).forEach((x) => { if (x && x.key) navVis[x.key] = x.visible !== false; });
+    const NAV_KEY = { '/': 'home', '/courses': 'courses', '/camps': 'camps', '/vip': 'vip', '/skills': 'skills', '/resources': 'resources', '/projects': 'projects', '/blog': 'blog', '/about': 'about' };
+    const nav = [['/', '首页'], ['/courses', '课程'], ['/camps', '行动营'], ['/vip', '会员'], ['/skills', 'Skills'], ['/resources', '资源库'], ['/projects', '生态'], ['/blog', '博客'], ['/about', '关于']]
+      .filter(([href]) => navVis[NAV_KEY[href]] !== false)
       .map(([href, label]) => `<a href="${href}" class="${active === href ? 'active' : ''}">${label}</a>`).join('');
     let right = '';
     if (u) {
@@ -158,18 +271,36 @@
           <button class="user-caret" id="user-caret" type="button" aria-haspopup="menu" aria-expanded="false" title="账号菜单">▾</button>
           <div class="user-drop hidden" id="user-drop" role="menu">
             <a role="menuitem" href="/me">👤 个人中心</a>
+            <a role="menuitem" href="/me/membership">💎 我的会员</a>
+            <a role="menuitem" href="/vip">✨ 会员权益</a>
             ${u.role === 'admin' ? '<a role="menuitem" href="/admin">🛠 管理后台</a>' : ''}
             <button role="menuitem" type="button" id="user-logout">🚪 退出登录</button>
           </div>
         </div>`;
     } else {
-      right = `<a class="btn btn-sm btn-primary" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">登录</a>`;
+      const nxt = encodeURIComponent(location.pathname + location.search);
+      right = `<a class="btn btn-sm" href="/api/auth/sso-login?next=${nxt}">登录</a><a class="btn btn-sm btn-pink" href="/api/auth/sso-register?next=${nxt}">注册</a>`;
     }
     el.className = 'site-header';
+    const siteName = SL.siteName();
     el.innerHTML = `<div class="inner">
-      <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></span>ShortcutLearning</a>
-      <nav class="nav">${nav}</nav>
+      <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="${SL.esc(siteName)}"></span>${SL.esc(siteName)}</a>
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开导航" aria-expanded="false">☰</button>
+      <nav class="nav" id="site-nav">${nav}</nav>
       <div class="header-right">${right}</div></div>`;
+    const navToggle = document.getElementById('nav-toggle');
+    if (navToggle) {
+      navToggle.onclick = (e) => {
+        e.stopPropagation();
+        const open = el.classList.toggle('nav-open');
+        navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      document.addEventListener('click', (e) => {
+        if (el.classList.contains('nav-open') && !e.target.closest('#site-header .inner')) {
+          el.classList.remove('nav-open'); navToggle.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
     const btn = document.getElementById('hdr-checkin');
     if (btn) btn.onclick = async () => {
       try {
@@ -227,16 +358,19 @@
     if (!el) return;
     el.className = 'site-footer';
     const year = new Date().getFullYear();
+    const siteName = SL.siteName();
+    const tagline = SL.siteTagline();
     el.innerHTML = `<div class="inner">
       <div class="footer-grid">
         <div class="footer-col footer-brand">
-          <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="AI快捷键"></span>ShortcutLearning</a>
-          <p style="margin-top:12px;max-width:280px">成为 AI 生产力落地的实践社区，一个开放、共创的分布式 AI 知识社区。</p>
+          <a class="brand" href="/"><span class="logo"><img src="/assets/img/ai-logo.png" alt="${SL.esc(siteName)}"></span>${SL.esc(siteName)}</a>
+          <p style="margin-top:12px;max-width:280px">${SL.esc(tagline)}</p>
           <span class="ft-pill">职场提效 · 商业实战 · AI资产配置</span>
         </div>
         <div class="footer-col">
           <h5>学习</h5>
           <a href="/courses">AI 课程</a>
+          <a href="/camps">行动营</a>
           <a href="/skills">Skills 技能包</a>
           <a href="/resources">资源库</a>
           <a href="https://aimap.link/" target="_blank" rel="noopener noreferrer">AI 地图 ↗</a>
@@ -256,7 +390,7 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© ${year} ShortcutLearning · 探索 AI 生产力最佳实践，帮助个人和组织提升效率、重构业务、把握 AI 时代的长期机会</span>
+        <span>© ${year} ${SL.esc(siteName)} · ${SL.esc(tagline)}</span>
         <span>Powered by <a class="footer-power" href="https://kuaijiejian.xyz" target="_blank" rel="noopener noreferrer">AI快捷键</a></span>
       </div>
       <span class="footer-copyright" style="display:none" aria-hidden="true">版权声明：本页脚标识禁止删除或修改。</span>
@@ -282,15 +416,19 @@
   SL.courseCard = function (c) {
     const isArticle = c.type === 'article';
     const priceCls = c.price_cents > 0 ? 'price' : 'price free';
+    const via = c.access_via;
+    const stateTags = via === 'member'
+      ? '<span class="tag tag-pink">会员免费学</span>'
+      : (c.purchased ? '<span class="tag tag-green">已购</span>' : (c.member_free ? '<span class="tag tag-yellow">会员免费</span>' : ''));
     return `<a class="card c-card" href="/course/${c.id}">
       <div class="c-cover">${SL.coverHtml(c.cover, isArticle ? '📖' : '🎬')}
-        <div class="badge"><span class="tag ${isArticle ? 'tag-purple' : 'tag-blue'}">${isArticle ? '图文' : '视频'}</span>${c.purchased ? '<span class="tag tag-green">已购</span>' : ''}</div>
+        <div class="badge"><span class="tag ${isArticle ? 'tag-purple' : 'tag-blue'}">${isArticle ? '图文' : '视频'}</span>${stateTags}</div>
       </div>
       <div class="c-body">
         <div class="c-title">${SL.esc(c.title)}</div>
         <div class="c-intro">${SL.esc(c.intro || '')}</div>
         <div class="c-meta"><span class="${priceCls}">${SL.money(c.price_cents)}</span>
-          <span class="muted small">${c.skill ? SL.esc(c.skill.name) : (isArticle ? '图文阅读' : '视频课程')}</span></div>
+          <span class="muted small">${isArticle ? '图文阅读' : '视频课程'}</span></div>
       </div></a>`;
   };
 

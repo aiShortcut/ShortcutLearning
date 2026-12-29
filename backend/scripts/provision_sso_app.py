@@ -1,9 +1,10 @@
-"""在本地 ShortcutSSO 中创建 / 复用 ShortcutLearning 的 OIDC 应用，并把 client_id / client_secret 写入 backend/.env。
+"""在本地 ShortcutSSO 中创建 / 复用 ShortcutLearningPro 的 OIDC 应用，并把 client_id / client_secret 写入 backend/.env。
 
-用法（用 ShortcutSSO 的 venv 运行，那里有 httpx）：
-    E:\\localproject\\ShortcutSSO\\backend\\.venv\\Scripts\\python.exe provision_sso_app.py
+用法（用能访问 httpx 的 venv 运行，如 Pro 自己的 venv）：
+    E:\\localproject\\ShortcutLearningPro\\backend\\.venv\\Scripts\\python.exe backend\\scripts\\provision_sso_app.py
 
 幂等：已存在同名应用则只更新配置，不重置密钥；只有新建或被 --reset-secret 才更新 .env 里的密钥。
+只操作名为 ShortcutLearningPro 的应用，不会改动 ShortcutLearning 的 SSO 应用。
 """
 from __future__ import annotations
 
@@ -14,16 +15,16 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[2]          # E:\localproject\ShortcutLearning
+ROOT = Path(__file__).resolve().parents[2]          # E:\localproject\ShortcutLearningPro
 BACKEND = ROOT / "backend"
 ENV_PATH = BACKEND / ".env"
 CRED_PATH = ROOT / "docs" / ".sso_bootstrap_admin.txt"
 
-SSO = "http://127.0.0.1:8100"
-APP_NAME = "ShortcutLearning"
-HOMEPAGE = "http://127.0.0.1:8200"
-REDIRECT_URI = "http://127.0.0.1:8200/api/auth/callback"
-POST_LOGOUT = "http://127.0.0.1:8200/"
+SSO = "http://127.0.0.1:8000"
+APP_NAME = "ShortcutLearningPro"
+HOMEPAGE = "http://127.0.0.1:8300"
+REDIRECT_URI = "http://127.0.0.1:8300/api/auth/callback"
+POST_LOGOUT = "http://127.0.0.1:8300/"
 
 
 def read_creds() -> tuple[str, str]:

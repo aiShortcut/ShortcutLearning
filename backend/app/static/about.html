@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>关于 · AI快捷键知识社区 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
@@ -16,7 +16,7 @@
   <section class="about-hero card">
     <div class="ab-crumb"><a href="/">首页</a> <span>/ 关于 ABOUT · AI快捷键知识社区</span></div>
     <h1>成为 <mark>AI 生产力落地的实践社区</mark></h1>
-    <p class="sub">ShortcutLearning 是 <b>AI快捷键知识社区</b> 的一个版本：一个开放、共创的 AI 实践社区。探索 AI 生产力最佳实践，帮助个人和组织提升效率、重构业务。</p>
+    <p class="sub"><span data-site-name>ShortcutLearning</span> 是 <b>AI快捷键知识社区</b> 的一个版本：一个开放、共创的 AI 实践社区。探索 AI 生产力最佳实践，帮助个人和组织提升效率、重构业务。</p>
     <div class="ab-claims">
       <span class="ab-claim">真实</span><span class="ab-claim">诚实</span><span class="ab-claim">主动</span><span class="ab-claim">长期主义</span><span class="ab-claim">共生</span>
     </div>
@@ -123,6 +123,7 @@
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('关于 · AI快捷键知识社区');
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     const s = await SL.api('/api/stats');

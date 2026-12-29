@@ -124,14 +124,16 @@ def test_skill_free_and_paid(client, monkeypatch):
     lst = client.get("/api/skills").json()
     assert lst["total"] == 2 and lst["tags"] == ["Cursor", "通用", "Claude Code"] or set(lst["tags"]) == {"Claude Code", "Cursor", "通用"}
     anon = client.get("/api/skills/paid-skill").json()
-    assert anon["need_login"] is True and anon["description_md"] is None and anon["install_guide"] is None
+    assert anon["need_login"] is True and anon["description_md"] is None
+    assert "install_guide" not in anon and "use_cases" not in anon and "related_courses" not in anon
     assert client.post(f"/api/skills/{s_paid['id']}/unlock").status_code == 401
 
     _as_user(client, monkeypatch)
     free_d = client.get("/api/skills/free-skill").json()
-    assert free_d["unlocked"] is True and free_d["install_guide"] and free_d["need_login"] is False
+    assert free_d["unlocked"] is True and free_d["description_md"] and free_d["need_login"] is False
+    assert "install_guide" not in free_d and "use_cases" not in free_d
     paid_d = client.get("/api/skills/paid-skill").json()
-    assert paid_d["unlocked"] is False and paid_d["description_md"] and paid_d["install_guide"] is None and paid_d["file"] is None
+    assert paid_d["unlocked"] is False and paid_d["description_md"] and paid_d["file"] is None
     # 未解锁下载 → 403
     assert client.post(f"/api/skills/{s_paid['id']}/download-url").status_code == 403
 
@@ -140,7 +142,7 @@ def test_skill_free_and_paid(client, monkeypatch):
     again = client.post(f"/api/skills/{s_paid['id']}/unlock")
     assert again.json()["newly"] is False and again.json()["beans"] == 25
     paid_d = client.get("/api/skills/paid-skill").json()
-    assert paid_d["unlocked"] is True and paid_d["install_guide"]
+    assert paid_d["unlocked"] is True and paid_d["description_md"]
     # 免费技能包也走一次「获取」记录（0 豆）
     r = client.post(f"/api/skills/{s_free['id']}/unlock")
     assert r.status_code == 200 and r.json()["cost"] == 0 and r.json()["beans"] == 25
@@ -148,29 +150,35 @@ def test_skill_free_and_paid(client, monkeypatch):
     assert {m["slug"] for m in mine} == {"free-skill", "paid-skill"}
 
 
-def test_skill_file_download_and_related_aggregation(client, monkeypatch, db):
+def test_skill_file_download_and_skill_association_removed(client, monkeypatch, db):
     _as_admin(client, monkeypatch)
     f = upload_file(client, kind="skill", name="sl-pack.zip", content=b"PK\x03\x04skill-attach")
     skill = client.post("/api/admin/skills", json={
         "name": "带附件技能包", "slug": "with-file", "summary": "s", "description_md": "d",
-        "install_guide": "g", "price_beans": 10, "status": "published",
+        "price_beans": 10, "status": "published",
     }).json()
+    assert "install_guide" not in skill and "use_cases" not in skill and "course_count" not in skill
     # 附件通过后台更新接口写入（直接写 DB 模拟上传完成后的绑定）
     from app.models import Skill
     row = db.get(Skill, skill["id"])
     row.file_key, row.file_name, row.file_size, row.file_ext = f["file_key"], f["file_name"], f["file_size"], f["file_ext"]
     db.commit()
-    # 关联课程与资源
+    # 课程、资源不再接受技能包关联
     course = create_article_course(client, title="配套课")
-    client.patch(f"/api/admin/courses/{course['id']}", json={"skill_id": skill["id"]})
+    patched = client.patch(f"/api/admin/courses/{course['id']}", json={"skill_id": skill["id"]}).json()
+    assert "skill_id" not in patched and "skill" not in patched
     res = _make_resource(client, title="配套资源", price=5, skill_id=skill["id"])
+    assert "skill_id" not in res and "skill" not in res
     _logout(client)
 
     _as_user(client, monkeypatch)
     d = client.get("/api/skills/with-file").json()
-    assert [c["id"] for c in d["related_courses"]] == [course["id"]]
-    assert [r["id"] for r in d["related_resources"]] == [res["id"]]
+    assert "related_courses" not in d and "related_resources" not in d
     assert d["view_count"] == 1
+    course_d = client.get(f"/api/courses/{course['id']}").json()
+    assert "skill" not in course_d
+    res_d = client.get(f"/api/resources/{res['id']}").json()
+    assert "skill" not in res_d
     client.post(f"/api/skills/{skill['id']}/unlock")
     r = client.post(f"/api/skills/{skill['id']}/download-url")
     assert r.status_code == 200 and r.json()["file_name"] == "sl-pack.zip"

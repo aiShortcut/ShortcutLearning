@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行动营 · ShortcutLearning</title>
+<link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:22px" id="page"><div class="skeleton" style="height:320px"></div></div>
+<div id="site-footer"></div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
+  const box = document.getElementById('page');
+  await SL.loadMe();
+  let room = null;
+  let activeLessonId = null;
+  let feedFilter = 'latest';
+
+  function esc(s) { return SL.esc(s == null ? '' : s); }
+
+  async function loadRoom() {
+    room = await SL.api(`/api/camps/${encodeURIComponent(slug)}/room`);
+    if (activeLessonId == null || !room.lessons.some((l) => l.id === activeLessonId)) {
+      activeLessonId = room.lessons.length ? room.lessons[0].id : null;
+    }
+    renderPage();
+  }
+
+  function renderPage() {
+    const c = room.camp;
+    const p = room.progress;
+    const pct = p.total_required ? Math.min(100, Math.round(p.done_required * 100 / p.total_required)) : (p.completed ? 100 : 0);
+    const phaseCls = { enrolling: 'hot', ongoing: 'live', starting: 'soon', upcoming: 'soon', ended: 'over' }[c.phase] || '';
+    box.innerHTML = `
+      <a class="camp-back" href="/camp/${encodeURIComponent(slug)}">← 行动营详情</a>
+      <div class="camp-room-head card">
+        <div class="camp-room-head-main">
+          <div class="camp-room-kicker">行动营 · <span class="camp-phase ${phaseCls} sm">${esc(c.phase_label)}</span></div>
+          <h1 class="camp-room-title">${esc(c.title)}</h1>
+          <div class="camp-room-dates">🚀 ${SL.fmtTime(c.start_at)} 开营 · 🏁 ${SL.fmtTime(c.end_at)} 结营</div>
+        </div>
+        <div class="camp-progress-box">
+          <div class="camp-progress-top"><span>必修作业进度</span><b>${p.done_required} / ${p.total_required}</b></div>
+          <div class="camp-progress"><i style="width:${pct}%"></i></div>
+          <div class="camp-progress-note">${p.completed ? '🎉 已完成全部必做作业' : (room.can_submit ? '完成全部必做作业即可在结营时结业' : '已结营')}</div>
+        </div>
+      </div>
+      <div class="camp-room-layout">
+        <main class="camp-room-main" id="room-lessons"></main>
+        <aside class="camp-room-side">
+          <section class="card camp-panel">
+            <div class="camp-panel-head">📢 营内公告</div>
+            <div id="ann-body"></div>
+          </section>
+          <section class="card camp-panel">
+            <div class="camp-panel-head">
+              <span>🌱 作业广场</span>
+              <div class="camp-feed-tabs" id="feed-tabs">
+                <button data-f="latest" class="${feedFilter === 'latest' ? 'active' : ''}">最新</button>
+                <button data-f="featured" class="${feedFilter === 'featured' ? 'active' : ''}">精选</button>
+              </div>
+            </div>
+            <div id="feed-body"><div class="skeleton" style="height:160px;margin:12px"></div></div>
+          </section>
+        </aside>
+      </div>
+      <div id="camp-modal"></div>`;
+    renderAnnouncements();
+    renderLessons();
+    bindFeedTabs();
+    loadFeed();
+  }
+
+  function renderAnnouncements() {
+    const el = document.getElementById('ann-body');
+    const list = room.announcements || [];
+    if (!list.length) {
+      el.innerHTML = '<div class="camp-side-empty">暂无公告</div>';
+      return;
+    }
+    el.innerHTML = list.map((a) => `
+      <div class="camp-ann">
+        <div class="camp-ann-title">${a.pinned ? '<span class="camp-pin">置顶</span>' : ''}${esc(a.title)}</div>
+        <div class="camp-ann-time">${SL.fmtTime(a.published_at || a.created_at)}</div>
+        ${a.content_md ? `<div class="md camp-ann-md">${SL.md(a.content_md)}</div>` : ''}
+      </div>`).join('');
+  }
+
+  function renderLessons() {
+    const el = document.getElementById('room-lessons');
+    if (!room.lessons.length) {
+      el.innerHTML = '<div class="empty card"><div style="font-size:34px">📚</div><h3>课次即将公布</h3><p class="muted">营长正在准备本期课次与作业，请稍后再来。</p></div>';
+      return;
+    }
+    const tabs = room.lessons.map((l, i) => `
+      <button class="camp-lesson-tab ${l.id === activeLessonId ? 'active' : ''}" data-lid="${l.id}">
+        <span class="no">${String(i + 1).padStart(2, '0')}</span>
+        <span class="tx">${esc(l.title)}</span>
+      </button>`).join('');
+    const l = room.lessons.find((x) => x.id === activeLessonId) || room.lessons[0];
+    const links = [];
+    if (l.course) links.push(`<a class="camp-link-btn" href="/course/${l.course.id}${l.chapter_id ? `?chapter=${l.chapter_id}` : ''}">📺 去上课程：${esc(l.course.title)} →</a>`);
+    if (l.link_url) links.push(`<a class="camp-link-btn" href="${esc(l.link_url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(l.link_label || '打开链接')} ↗</a>`);
+    const assigns = (l.assignments || []).length ? l.assignments.map((a) => {
+      const sub = a.submission;
+      const canEdit = room.can_submit;
+      return `<div class="camp-assign-card ${a.required ? 'req' : 'opt'}">
+        <div class="camp-assign-head">
+          <div class="camp-assign-title-wrap">
+            <span class="camp-assign-badge">${a.required ? '必做' : '选做'}</span>
+            <span class="camp-assign-title">${esc(a.title)}</span>
+            ${sub ? `<span class="camp-sub-state ${sub.is_late ? 'late' : ''}">${sub.is_late ? '已提交（迟交）' : '已提交'}</span>` : (room.can_submit ? '' : '<span class="camp-sub-state missing">未提交</span>')}
+          </div>
+          <div class="camp-assign-actions">
+            ${a.due_at ? `<span class="camp-due">截止 ${SL.fmtTime(a.due_at)}</span>` : ''}
+            ${canEdit ? `<button class="btn btn-sm ${sub ? '' : 'btn-pink'} camp-submit-btn" data-aid="${a.id}">${sub ? '修改提交' : '提交作业'}</button>` : ''}
+          </div>
+        </div>
+        ${a.description_md ? `<div class="md camp-assign-md">${SL.md(a.description_md)}</div>` : ''}
+        ${a.deliverable_hint ? `<div class="camp-deliverable">📌 提交要求：${esc(a.deliverable_hint)}</div>` : ''}
+        ${sub ? `<div class="camp-my-sub">
+            <div class="camp-my-sub-head">我的提交 <span class="muted small">${SL.fmtTime(sub.updated_at || sub.created_at)}</span></div>
+            <div class="camp-my-sub-content">${esc(sub.content)}</div>
+            ${(sub.images || []).length ? `<div class="camp-msg-imgs">${sub.images.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt=""></a>`).join('')}</div>` : ''}
+            ${sub.link_url ? `<a class="camp-sub-link" href="${esc(sub.link_url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(sub.link_url)}</a>` : ''}
+          </div>` : ''}
+        ${sub && sub.mentor_comment ? `<div class="camp-mentor-box"><div class="camp-mentor-label">👩‍🏫 助教点评</div><div class="camp-mentor-text">${esc(sub.mentor_comment)}</div></div>` : ''}
+      </div>`;
+    }).join('') : '<div class="camp-side-empty" style="padding:18px 0">本课次没有作业，专心学习课程内容即可。</div>';
+
+    el.innerHTML = `
+      <div class="camp-lesson-tabs">${tabs}</div>
+      <div class="card camp-lesson-detail">
+        <div class="camp-lesson-detail-head">
+          <div>
+            <h2 class="camp-lesson-detail-title">${esc(l.title)}</h2>
+            ${l.summary ? `<div class="camp-lesson-detail-sum">${esc(l.summary)}</div>` : ''}
+            <div class="camp-lesson-detail-meta">${l.start_at ? `🗓 ${SL.fmtTime(l.start_at)}` : '随时学习'}${l.chapter ? ` · 章节：${esc(l.chapter.title)}` : ''}</div>
+          </div>
+        </div>
+        ${links.length ? `<div class="camp-link-row" style="margin:12px 0 0">${links.join('')}</div>` : ''}
+        ${l.content_md ? `<div class="md camp-lesson-body">${SL.md(l.content_md)}</div>` : ''}
+        <div class="camp-assign-section">
+          <h3 class="camp-h3">📝 课次作业</h3>
+          ${assigns}
+        </div>
+      </div>`;
+    el.querySelectorAll('.camp-lesson-tab').forEach((b) => {
+      b.onclick = () => { activeLessonId = Number(b.dataset.lid); renderLessons(); };
+    });
+    el.querySelectorAll('.camp-submit-btn').forEach((b) => {
+      b.onclick = () => {
+        const aid = Number(b.dataset.aid);
+        let target = null, lesson = null;
+        for (const ll of room.lessons) for (const aa of (ll.assignments || [])) if (aa.id === aid) { target = aa; lesson = ll; }
+        if (target) openSubmitModal(target, lesson);
+      };
+    });
+  }
+
+  function bindFeedTabs() {
+    document.querySelectorAll('#feed-tabs button').forEach((b) => {
+      b.onclick = () => {
+        feedFilter = b.dataset.f;
+        document.querySelectorAll('#feed-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+        loadFeed();
+      };
+    });
+  }
+
+  async function loadFeed() {
+    const el = document.getElementById('feed-body');
+    if (!el) return;
+    el.innerHTML = '<div class="skeleton" style="height:160px;margin:12px"></div>';
+    try {
+      const data = await SL.api(`/api/camps/${encodeURIComponent(slug)}/submissions?filter=${feedFilter}`);
+      const its = data.items || [];
+      el.innerHTML = its.length ? its.map((s) => `
+        <div class="camp-feed-item">
+          <div class="camp-feed-head">
+            ${SL.avatarHtml(s.user, 'sm')}
+            <div style="flex:1;min-width:0">
+              <div class="camp-feed-user">${esc(s.user.nickname)}${s.is_featured ? '<span class="camp-feat-tag">精选</span>' : ''}${s.is_late ? '<span class="camp-late-tag">迟交</span>' : ''}</div>
+              <div class="camp-feed-sub">${esc(s.assignment_title)}${s.lesson_title ? ` · ${esc(s.lesson_title)}` : ''} · ${SL.fmtTime(s.updated_at || s.created_at)}</div>
+            </div>
+          </div>
+          <div class="camp-feed-content">${esc(s.content)}</div>
+          ${(s.images || []).length ? `<div class="camp-msg-imgs">${s.images.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt=""></a>`).join('')}</div>` : ''}
+          ${s.link_url ? `<a class="camp-sub-link" href="${esc(s.link_url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(s.link_url)}</a>` : ''}
+          ${s.mentor_comment ? `<div class="camp-mentor-box sm"><div class="camp-mentor-label">👩‍🏫 助教点评</div><div class="camp-mentor-text">${esc(s.mentor_comment)}</div></div>` : ''}
+        </div>`).join('') : `<div class="camp-side-empty">${feedFilter === 'featured' ? '还没有精选作业' : '还没有人提交作业，来做第一个吧'}</div>`;
+    } catch (e) {
+      el.innerHTML = `<div class="camp-side-empty">${esc(e.message)}</div>`;
+    }
+  }
+
+  function openSubmitModal(a, lesson) {
+    const sub = a.submission || { content: '', images: [], link_url: '' };
+    let images = (sub.images || []).slice(0, 6);
+    let uploading = 0;
+    const host = document.getElementById('camp-modal');
+    host.innerHTML = `
+      <div class="camp-modal-mask" id="camp-mask">
+        <div class="camp-modal card" role="dialog" aria-modal="true">
+          <div class="camp-modal-head">
+            <div>
+              <div class="camp-modal-kicker">${a.required ? '必做作业' : '选做作业'} · ${esc(lesson.title)}</div>
+              <div class="camp-modal-title">${esc(a.title)}</div>
+            </div>
+            <button class="camp-modal-close" id="camp-close" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div class="camp-modal-body">
+            ${a.description_md ? `<div class="md camp-modal-desc">${SL.md(a.description_md)}</div>` : ''}
+            ${a.deliverable_hint ? `<div class="camp-deliverable">📌 提交要求：${esc(a.deliverable_hint)}</div>` : ''}
+            ${a.due_at && new Date() > new Date(a.due_at) ? '<div class="notice warn" style="margin:8px 0">已超过截止时间，现在提交将标记为「迟交」</div>' : ''}
+            <label class="camp-field-label">作业内容 <span>*</span></label>
+            <textarea class="camp-textarea" id="sub-content" rows="7" maxlength="5000" placeholder="写下你的行动结果、收获或复盘…">${esc(sub.content || '')}</textarea>
+            <label class="camp-field-label">相关链接（选填）</label>
+            <input class="camp-input" id="sub-link" type="url" placeholder="https://..." value="${esc(sub.link_url || '')}">
+            <label class="camp-field-label">图片（选填，最多 6 张，单张 ≤ 5MB）</label>
+            <div class="camp-upload-row">
+              <div class="camp-img-previews" id="sub-imgs"></div>
+              <label class="camp-upload-btn" id="sub-upload-label">＋ 上传图片<input type="file" id="sub-files" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></label>
+            </div>
+            <div class="camp-field-hint" id="sub-hint"></div>
+          </div>
+          <div class="camp-modal-foot">
+            <button class="btn" id="camp-cancel" type="button">取消</button>
+            <button class="btn btn-pink" id="camp-save" type="button">${sub.id ? '保存修改' : '提交作业'}</button>
+          </div>
+        </div>
+      </div>`;
+
+    const $ = (id) => document.getElementById(id);
+    function renderImgs() {
+      $('sub-imgs').innerHTML = images.map((u, i) => `<span class="camp-preview"><img src="${esc(u)}" alt=""><button type="button" data-i="${i}" title="移除">✕</button></span>`).join('');
+      $('sub-imgs').querySelectorAll('button').forEach((b) => {
+        b.onclick = () => { images.splice(Number(b.dataset.i), 1); renderImgs(); };
+      });
+      $('sub-upload-label').style.display = images.length >= 6 ? 'none' : '';
+    }
+    renderImgs();
+    function close() { host.innerHTML = ''; }
+    $('camp-close').onclick = close;
+    $('camp-cancel').onclick = close;
+    $('camp-mask').onclick = (e) => { if (e.target === $('camp-mask')) close(); };
+    $('sub-files').onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      for (const f of files) {
+        if (images.length >= 6) { SL.toast('最多上传 6 张图片', 'err'); break; }
+        if (f.size > 5 * 1024 * 1024) { SL.toast(`${f.name} 超过 5MB`, 'err'); continue; }
+        uploading++;
+        $('sub-hint').textContent = '图片上传中…';
+        try {
+          const fd = new FormData();
+          fd.append('file', f);
+          const r = await SL.api(`/api/camps/${encodeURIComponent(slug)}/images`, { method: 'POST', body: fd });
+          images.push(r.url);
+          renderImgs();
+        } catch (err) { SL.toast(err.message, 'err'); }
+        uploading--;
+        $('sub-hint').textContent = uploading ? '图片上传中…' : '';
+      }
+    };
+    $('camp-save').onclick = async () => {
+      if (uploading) { SL.toast('图片还在上传，请稍候', 'err'); return; }
+      const content = $('sub-content').value.trim();
+      if (!content) { SL.toast('请填写作业内容', 'err'); $('sub-content').focus(); return; }
+      const link = $('sub-link').value.trim();
+      if (link && !/^https?:\/\//i.test(link)) { SL.toast('链接需以 http:// 或 https:// 开头', 'err'); return; }
+      const btn = $('camp-save');
+      btn.disabled = true; btn.textContent = '提交中…';
+      try {
+        await SL.api(`/api/camps/${encodeURIComponent(slug)}/assignments/${a.id}/submission`, {
+          method: 'PUT', body: { content, images, link_url: link },
+        });
+        close();
+        SL.toast('作业已提交', 'ok');
+        await loadRoom();
+      } catch (err) {
+        SL.toast(err.message, 'err');
+        btn.disabled = false; btn.textContent = sub.id ? '保存修改' : '提交作业';
+      }
+    };
+  }
+
+  try {
+    await loadRoom();
+  } catch (e) {
+    if (e.status === 403) {
+      box.innerHTML = `<div class="empty card" style="max-width:560px;margin:40px auto"><div style="font-size:40px">🏕️</div><h3>你还不是本期行动营的学员</h3><p class="muted">报名加入后即可进入营内查看课次、提交作业并参与作业广场。</p><a class="btn btn-pink" href="/camp/${encodeURIComponent(slug)}">查看行动营详情并报名 →</a></div>`;
+    } else {
+      box.innerHTML = `<div class="empty card" style="max-width:560px;margin:40px auto"><div style="font-size:40px">🏕️</div><h3>无法进入行动营</h3><p class="muted">${esc(e.message)}</p><a class="btn" href="/camps">返回行动营列表</a></div>`;
+    }
+  }
+});
+</script>
+</body>
+</html>

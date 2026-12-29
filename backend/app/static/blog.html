@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>博客 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
 <div class="container" style="padding-top:26px">
   <div class="section-head"><h2>📝 博客</h2><span class="muted small" id="total"></span></div>
-  <div class="notice" style="margin-bottom:16px">快捷键效率方法、Agent 技能包玩法、产品更新与幕后思考，都在这里。</div>
+  <p class="page-desc">快捷键效率方法、Agent 技能包玩法、产品更新与幕后思考，都在这里。</p>
   <div class="search-bar">
     <input class="input" id="q" placeholder="搜索文章标题 / 摘要 / 标签" style="max-width:300px">
     <div class="chips" id="tags"></div>
@@ -22,6 +22,7 @@
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('博客');
 document.addEventListener('DOMContentLoaded', () => {
   let q = '', tag = decodeURIComponent(SL.qs('tag') || ''), page = 1, total = 0, items = [];
   const grid = document.getElementById('grid');

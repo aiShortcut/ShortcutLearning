@@ -17,7 +17,7 @@ def test_order_flow_and_duplicate_handling(client, monkeypatch, db):
     r = client.post("/api/orders", json={"course_id": cid})
     assert r.status_code == 200
     o1 = r.json()
-    assert o1["status"] == 0 and o1["amount_cents"] == 500 and o1["code_url"].startswith("http://127.0.0.1:8200/pay/mock")
+    assert o1["status"] == 0 and o1["amount_cents"] == 500 and o1["code_url"].startswith("http://127.0.0.1:8300/pay/mock")
 
     # 再次下单：旧的待付单被关闭，只留一条待付
     o2 = client.post("/api/orders", json={"course_id": cid}).json()

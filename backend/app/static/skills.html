@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Agent 技能包 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
 <div class="container" style="padding-top:26px">
   <div class="section-head"><h2>Agent 技能包</h2><span class="muted small" id="total"></span></div>
-  <div class="notice" style="margin-bottom:16px">这里展示给 Agent 用的技能包：每个都有详细介绍、适用场景和安装 / 使用方式。免费技能包登录即可查看；付费技能包用效率豆一次解锁，永久可看可下载。</div>
+  <p class="page-desc">这里展示给 Agent 用的技能包：每个都有技能内容、版本号和安装提示词。免费技能包登录即可查看；付费技能包用效率豆一次解锁，永久可看可下载。</p>
   <div class="search-bar">
     <input class="input" id="q" placeholder="搜索技能包名称 / 标签" style="max-width:280px">
     <div class="chips" id="tags"></div>
@@ -21,6 +21,7 @@
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('Agent 技能包');
 document.addEventListener('DOMContentLoaded', () => {
   let q = '', tag = '', all = [], tags = [];
   const grid = document.getElementById('grid');

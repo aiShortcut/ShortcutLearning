@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行动营 · ShortcutLearning</title>
+<link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:26px">
+  <div class="section-head"><h2>行动营</h2><span class="muted small" id="total"></span></div>
+  <p class="page-desc">固定开营结营的陪跑训练营：跟着课次学、按课程交作业、和同学一起完成一次真实的行动。</p>
+  <div class="camp-filter" id="camp-filter">
+    <button class="camp-tab active" data-status="">全部</button>
+    <button class="camp-tab" data-status="enrolling">报名中</button>
+    <button class="camp-tab" data-status="ongoing">进行中</button>
+    <button class="camp-tab" data-status="ended">已结束</button>
+  </div>
+  <div id="camp-list"><div class="skeleton" style="height:300px"></div></div>
+</div>
+<div id="site-footer"></div>
+<script>
+SL.setTitle('行动营');
+document.addEventListener('DOMContentLoaded', async () => {
+  await SL.loadMe();
+  const list = document.getElementById('camp-list');
+  const filter = document.getElementById('camp-filter');
+  let curStatus = SL.qs('status') || '';
+
+  function fmtRange(c) {
+    return `${SL.dateOnly(c.start_at)} ~ ${SL.dateOnly(c.end_at)}`;
+  }
+  function priceHtml(c) {
+    if (c.price_cents <= 0) return '<span class="price free">免费</span>';
+    return `<span class="price">${SL.money(c.price_cents)}</span>`;
+  }
+  function card(c) {
+    const color = c.color || '#DCEBFF';
+    const cover = c.cover
+      ? `<img src="${SL.esc(c.cover)}" alt="">`
+      : `<span class="camp-cover-emoji">🏕️</span>`;
+    const memberTag = c.member_free ? `<span class="camp-mini-tag member">${SL.esc(c.member_free_level_name || '会员')}免费</span>` : '';
+    const phaseCls = { enrolling: 'hot', ongoing: 'live', starting: 'soon', upcoming: 'soon', ended: 'over' }[c.phase] || '';
+    return `<a class="card camp-card" href="/camp/${encodeURIComponent(c.slug)}">
+      <div class="camp-cover" style="background:${SL.esc(color)}">${cover}
+        <span class="camp-phase ${phaseCls}">${SL.esc(c.phase_label)}</span>
+        ${c.enrolled ? '<span class="camp-enrolled-flag">已报名</span>' : ''}
+      </div>
+      <div class="camp-card-body">
+        <div class="camp-card-title">${SL.esc(c.title)}</div>
+        <div class="camp-card-summary">${SL.esc(c.summary || '')}</div>
+        <div class="camp-meta-row"><span>📅 ${fmtRange(c)}</span><span>🎯 ${c.lesson_count != null ? c.lesson_count + ' 课次' : '陪跑训练'}</span></div>
+        <div class="camp-card-foot">${priceHtml(c)}${memberTag}
+          <span class="muted small">${c.capacity ? (c.remaining > 0 ? `剩 ${c.remaining} / ${c.capacity} 席` : '名额已满') : '不限名额'}</span>
+          <span class="camp-go">查看详情 →</span></div>
+      </div>
+    </a>`;
+  }
+  async function load() {
+    list.innerHTML = '<div class="skeleton" style="height:260px"></div>';
+    try {
+      const q = curStatus ? `?status=${encodeURIComponent(curStatus)}` : '';
+      const data = await SL.api(`/api/camps${q}`);
+      const its = data.items || [];
+      const totalEl = document.getElementById('total');
+      if (totalEl) totalEl.textContent = `共 ${its.length} 个`;
+      list.innerHTML = its.length
+        ? `<div class="grid grid-3 camp-grid">${its.map(card).join('')}</div>`
+        : `<div class="empty card"><div style="font-size:38px">🏕️</div><h3>暂无行动营</h3><p class="muted">新的班期正在筹备中，敬请期待。</p></div>`;
+    } catch (e) {
+      list.innerHTML = `<div class="empty card"><h3>加载失败</h3><p class="muted">${SL.esc(e.message)}</p><button class="btn" onclick="load()">重试</button></div>`;
+    }
+  }
+  filter.querySelectorAll('.camp-tab').forEach((b) => {
+    if (b.dataset.status === curStatus) filter.querySelectorAll('.camp-tab').forEach((x) => x.classList.remove('active')), b.classList.add('active');
+    b.onclick = () => {
+      curStatus = b.dataset.status;
+      filter.querySelectorAll('.camp-tab').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      const u = new URL(location.href);
+      if (curStatus) u.searchParams.set('status', curStatus); else u.searchParams.delete('status');
+      history.replaceState(null, '', u);
+      load();
+    };
+  });
+  load();
+});
+</script>
+</body>
+</html>

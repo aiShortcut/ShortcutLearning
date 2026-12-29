@@ -24,7 +24,7 @@ SEEDS = [
         "name": "ShortcutSSO",
         "tagline": "ShortcutSSO 统一账号中心：一次登录，接入生态内所有应用",
         "description": "ShortcutSSO 是生态的统一身份底座：只做认证不做授权，输出标准 OIDC（Authorization Code + PKCE），支持用户名密码、手机验证码、邮箱验证码、Google、微信扫码登录。",
-        "url": "http://127.0.0.1:8100",
+        "url": "http://127.0.0.1:8000",
         "emoji": "🔐",
         "color": "#E7E0FF",
         "category": "账号与安全",

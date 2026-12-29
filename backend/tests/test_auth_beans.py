@@ -1,6 +1,8 @@
 """认证（SSO OIDC 桩）+ 注册送豆 + 签到 + 账本对账。"""
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlparse
+
 from helpers import sso_login
 
 from app import beans as beans_mod
@@ -29,6 +31,20 @@ def test_second_login_is_regular_user_and_does_not_double_grant(client, monkeypa
     sso_login(client, monkeypatch, sub="sub-1", phone="13800000001", name="甲")
     assert client.get("/api/auth/me").json()["user"]["beans"] == 50
     assert db.query(BeanLedger).filter_by(biz_type="register").count() == 2
+
+
+def test_sso_login_and_register_entries_redirect_directly(client):
+    for mode, path in (("login", "/api/auth/sso-login?next=/courses"), ("register", "/api/auth/sso-register?next=/")):
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 302
+        loc = r.headers["location"]
+        assert loc.startswith(f"http://127.0.0.1:8000/{mode}?next=")
+        nxt = parse_qs(urlparse(loc).query)["next"][0]
+        assert nxt.startswith("/oauth/authorize?")
+        q = parse_qs(urlparse(nxt).query)
+        assert q["response_type"] == ["code"] and q["client_id"] == ["test-client-id"]
+        assert q["state"][0] and q["code_challenge"][0]
+        assert r.cookies.get("sl_oauth")
 
 
 def test_login_requires_state_match(client, monkeypatch):
@@ -112,7 +128,7 @@ def test_sso_avatar_relative_path_normalized_and_proxied(client, monkeypatch, db
     sso_login(client, monkeypatch, sub="sub-av-1", phone="13800000011", name="头像甲",
               picture="/assets/uploads/avatars/av1.png")
     me = client.get("/api/auth/me").json()["user"]
-    assert me["avatar"] == "http://127.0.0.1:8100/assets/uploads/avatars/av1.png"
+    assert me["avatar"] == "http://127.0.0.1:8000/assets/uploads/avatars/av1.png"
     assert me["avatar_ver"]
 
     calls = []

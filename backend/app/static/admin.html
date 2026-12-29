@@ -5,11 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>管理后台 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
-<script src="/assets/admin.js?v=20261228f" defer></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+<script src="/assets/admin.js?v=20261229ad" defer></script>
+<style>
+body.admin-page{background-image:none !important;background-color:var(--bg);}
+.panel > .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;}
+.admin-main .panel > .form-grid + .actions{margin-top:20px;}
+</style>
 </head>
-<body>
+<body class="admin-page">
 <div id="admin-root"><div class="empty" style="padding-top:100px">正在校验管理员权限…</div></div>
 </body>
 </html>

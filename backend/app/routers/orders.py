@@ -10,12 +10,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
-from .. import access, payments
+from .. import access, members, payments
 from .. import settings_store as ss
 from ..config import settings
 from ..db import get_db
 from ..deps import api_error, get_current_user
-from ..models import ContentStatus, Course, Order, OrderStatus, PayCallback, User
+from ..models import Camp, ContentStatus, Course, MemberLevel, Order, OrderSource, OrderStatus, OrderType, PayCallback, User
 from ..security import now_cn, utcnow
 
 router = APIRouter(prefix="/api")
@@ -49,26 +49,53 @@ def mark_paid(db: DbSession, order: Order, trade_no: str, raw_body: str = "") ->
     if order.status == OrderStatus.PENDING:
         order.status = OrderStatus.PAID
         order.paid_at = utcnow()
+        # 会员订单：同事务履约（order_id 唯一键保证幂等；抛错则整单回滚，等待回调重试）
+        if order.order_type == OrderType.MEMBER:
+            members.fulfill_member_order(db, order)
+        elif order.order_type == OrderType.CAMP:
+            from .camps import fulfill_camp_order
+            fulfill_camp_order(db, order)
         db.commit()
         return "ok"
     db.commit()
     return "ignored"
 
 
-def order_dict(order: Order, course: Course | None = None, now=None) -> dict:
+def order_dict(order: Order, course: Course | None = None, now=None, level: MemberLevel | None = None,
+               camp: Camp | None = None) -> dict:
     now = now or utcnow()
     expires_at = order.created_at + timedelta(hours=48)
     return {
         "order_no": order.order_no,
+        "order_type": order.order_type or OrderType.COURSE,
         "course_id": order.course_id,
+        "camp_id": order.camp_id,
+        "level_id": order.level_id,
+        "period_type": order.period_type,
         "amount_cents": order.amount_cents,
         "status": order.status,
+        "source": order.source or OrderSource.ONLINE,
+        "operator_id": order.operator_id,
+        "remark": order.remark or "",
+        "voucher_key": order.voucher_key,
         "code_url": order.code_url,
         "created_at": order.created_at.isoformat() + "Z",
         "paid_at": order.paid_at.isoformat() + "Z" if order.paid_at else None,
         "expires_at": expires_at.isoformat() + "Z",
         "course": {"id": course.id, "title": course.title, "cover": course.cover, "type": course.type} if course else None,
+        "camp": {"id": camp.id, "title": camp.title, "slug": camp.slug, "cover": camp.cover, "color": camp.color} if camp else None,
+        "level": (
+            {"id": level.id, "name": level.name, "rank": level.rank, "period_type": level.period_type}
+            if level is not None else None
+        ),
     }
+
+
+def order_dict_with_level(db: DbSession, order: Order, course: Course | None = None) -> dict:
+    """带会员等级信息的订单序列化（会员订单用）。"""
+    level = db.get(MemberLevel, order.level_id) if order.level_id else None
+    camp = db.get(Camp, order.camp_id) if order.camp_id else None
+    return order_dict(order, course, level=level, camp=camp)
 
 
 @router.post("/orders")
@@ -94,7 +121,10 @@ def create_order(payload: dict = Body(...), user: User = Depends(get_current_use
         o.closed_at = utcnow()
     db.flush()
 
-    order = Order(order_no=_new_order_no(), user_id=user.id, course_id=course.id, amount_cents=course.price_cents)
+    order = Order(
+        order_no=_new_order_no(), user_id=user.id, course_id=course.id, order_type=OrderType.COURSE,
+        amount_cents=course.price_cents, source=OrderSource.ONLINE,
+    )
     db.add(order)
     db.flush()
     if course.price_cents <= 0:
@@ -125,7 +155,8 @@ def _own_order(db: DbSession, user: User, order_no: str) -> Order:
 @router.get("/orders/{order_no}")
 def get_order(order_no: str, user: User = Depends(get_current_user), db: DbSession = Depends(get_db)):
     order = _own_order(db, user, order_no)
-    return order_dict(order, db.get(Course, order.course_id))
+    course = db.get(Course, order.course_id) if order.course_id else None
+    return order_dict_with_level(db, order, course)
 
 
 @router.post("/orders/{order_no}/close")
@@ -179,19 +210,25 @@ async def wechat_notify(request: Request, db: DbSession = Depends(get_db)):
 @router.get("/me/orders")
 def my_orders(user: User = Depends(get_current_user), db: DbSession = Depends(get_db)):
     rows = list(db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.id.desc()).limit(200)).all())
-    # 展示层：同一课程只保留最新一条有效单（已付优先），其它为历史
-    latest: dict[int, Order] = {}
+    # 展示层：同一课程只保留最新一条有效单（已付优先），其它为历史；会员订单每单独立保留
+    latest: dict[tuple, Order] = {}
     for o in rows:
-        cur = latest.get(o.course_id)
+        if o.order_type == OrderType.MEMBER:
+            key = ("member", o.id)
+        elif o.order_type == OrderType.CAMP:
+            key = ("camp", o.camp_id)
+        else:
+            key = ("course", o.course_id)
+        cur = latest.get(key)
         if cur is None:
-            latest[o.course_id] = o
+            latest[key] = o
         elif cur.status != OrderStatus.PAID and o.status == OrderStatus.PAID:
-            latest[o.course_id] = o
+            latest[key] = o
     latest_ids = {o.id for o in latest.values()}
     items = []
     for o in rows:
-        course = db.get(Course, o.course_id)
-        d = order_dict(o, course)
+        course = db.get(Course, o.course_id) if o.course_id else None
+        d = order_dict_with_level(db, o, course)
         d["is_latest"] = o.id in latest_ids
         items.append(d)
     return {"items": items}

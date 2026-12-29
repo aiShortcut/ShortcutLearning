@@ -3,6 +3,71 @@
 本项目版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)：`MAJOR.MINOR.PATCH`。
 每次发布在 git 上打同名 tag（`vX.Y.Z`），并在本文件顶部追加一条记录。
 
+## [v0.5.0] - 2026-12-29
+
+### 新增
+- 行动营模块一期：新增 `camps`、`camp_lessons`、`camp_assignments`、`camp_enrollments`、`camp_submissions`、`camp_announcements` 6 张表；`orders` 支持 `order_type=camp` 与 `camp_id`（启动自动补列）；支持固定班期、免费/付费报名、会员免费、名额占位、作业提交（文字 + 最多 6 图）、迟交标记、作业广场最新/精选、讲师点评、公告、结营结算与「我的行动营」
+- 行动营前台页面：新增 `/camps` 列表页、`/camp/{slug}` 详情页、`/camp/{slug}/room` 营内主页；导航与页脚新增入口；个人中心新增「我的行动营」Tab
+- 行动营后台：新增「内容 → 行动营」管理，支持班期 CRUD/上下架、课次与作业排序、学员搜索添加/取消、作业点评与精选、公告、结营结算；订单管理适配行动营订单
+- 课程详情与学习页合并为 `/course/{id}`（`/learn/{id}` 重定向）：左侧视频/图文正文，右侧购买、章节目录与章节资料库；已购用户隐藏购买信息，会员可按等级免费观看全课
+- 章节资料库：每个章节支持维护「工具 / 学习资料 / 提示词」三类内容；工具与学习资料含名称、介绍、链接，提示词含标题与内容并支持前台一键复制；有章节学习权限时展示在视频右侧、章节目录上方，高度与视频一致并支持内部滚动
+- 技能包上传自动识别：后台新建技能包先展示上传框，上传 zip 后自动解析 `SKILL.md` / frontmatter / README，回填名称、slug、版本号、一句话介绍、技能包内容与浅色主题色；前台技能详情右侧新增「安装与使用方式」与更多 Skills 推荐，安装提示词支持一键复制
+- 首页改版：模块顺序调整为「热门课程 → Agent 技能包 → 资源库 → 三大板块 → 怎么玩」；新增 timedao.tech 风格「像种树一样」板块并改为「加入社区」引导注册；未登录状态右上角提供直连 ShortcutSSO 的「登录 / 注册」两个按钮
+- 前台新增 TimeDao 风格模板（`theme-timedao.css`），支持与经典模板切换；三大板块采用 TimeDao 配色与卡片上下分层样式
+- 后台站点设置改为 Tab 切换（基础设置 / 自定义导航 / 运行环境与审计），新增导航项显示/隐藏配置，并通过 `/api/site`、`/api/auth/me` 下发 `site.nav`
+- 后台导航调整：「内容」分组下统一管理课程、行动营、资源、技能包、生态；「博客文章」更名为「文章」，导航项名称去除「管理」字样
+
+### 修复
+- 修复前台 Markdown 渲染无法展示 GFM 表格的问题
+- 修复课程详情页视频区域外层框套框的问题；移除视频上方「试看 180 秒 / 永久有效」标签与「返回全部课程」入口
+- 修复技能、资源库、生态、博客等页面标题下描述文字带外边框的问题，改为直接展示在标题下方
+- 课程与资源取消关联技能包，技能移除「适用场景」「安装与使用方式」编辑字段
+
+### 变更
+- 会员权益对比表按 timedao.tech `#/membership` 风格重构，每条福利独占一行
+- 首页移除 Hero 区域「职场提效 / 商业实战 / AI资产配置」标签，避免与下方三大板块重复
+- 页面内容宽度恢复为 920px
+- 技能包、课程、资源库等前台页面标题与描述字体大小统一
+- 静态资源版本串统一升级为 `?v=20261229ad`
+
+### 测试
+- 新增 `test_camps.py`、`test_chapter_materials.py`、`test_skill_package.py` 等用例，并扩展管理后台、前端页面与资源技能相关测试，共 79 项全部通过
+
+## [v0.4.0] - 2026-12-28
+
+### 新增
+- 会员体系：默认三级（普通用户 / VIP 会员年卡 ¥299 / 共创者终身 ¥1999），新增 `member_levels`、`member_entitlements`、`level_entitlements`、`user_memberships`、`user_sessions` 5 张表；权益字典 + 等级权益矩阵（高等级自动继承低等级），13 项默认权益
+- 会员订单：`orders` 支持 `order_type=member`、`level_id`、`period_type`、`source`（online/offline）、`operator_id`、`remark`、`voucher_key`；年卡续费从原到期日顺延 1 年，终身卡不可续费 / 不可降级；会员订单退款同步撤销对应会员记录
+- 后台线下人工开通：订单管理 / 用户详情支持人工开通会员或课程，记录金额、支付时间、操作人、备注（必填）与凭证图片；新增 `/api/admin/orders/manual`、`/api/admin/memberships`、`/api/admin/memberships/{id}/revoke`、`/api/admin/member/*` 接口
+- 课程 / 资源会员权益：课程可设置「会员免费学 + 最低会员等级」，视频与图文课程全链路鉴权；资源支持会员免豆领取与下载（`cost=0`、余额不变、不扣豆流水）；鉴权优先级：已购 / 已解锁 > 会员权益 > 试看 / 试读 > 锁定 / 扣豆
+- 三终端会话控制：`user_sessions` 服务端会话限制每账号默认 3 个活跃终端（`SL_MAX_USER_SESSIONS=3`，`SL_SESSION_LIMIT_POLICY=kick_oldest` 可切 `reject_new`）；后台「在线终端」支持筛选、单条下线与整用户下线；失效返回 `401 session_kicked` / `session_expired` / `not_authenticated`
+- 前台页面：新增 `/vip`（三列权益对比矩阵、等级卡购买 / 续费 / 升级、会员说明）与 `/me/membership`（当前会员卡、生效权益、会员记录）；导航与用户下拉新增会员入口，课程详情 / 学习页 / 资源页展示会员免费标签与权益状态
+- 后台页面：新增「会员等级」「权益配置」（权益字典 + 矩阵可视化配置 + 前台预览）「会员记录」「在线终端」菜单；课程编辑增加会员免费配置，订单管理增加筛选、人工开通入口与退款提示，用户详情增加会员与在线终端区块
+- 幂等迁移脚本 `backend/scripts/migrate_member_system.py`：创建 5 张新表、扩展 `orders` / `courses` 列并写入默认种子数据；README 补充会员体系、后台操作说明、迁移步骤、配置项与新页面 / 接口清单
+
+### 修复
+- 修复 MySQL `DATETIME(0)` 秒级四舍五入导致会员 `start_at` 落入未来不到 1 秒、支付成功后瞬间仍判普通用户并误扣资源豆的问题（履约时间截断到整秒）
+- 修复年卡续费后当前会员展示到期日未体现顺延的问题（展示同等级未撤销年卡的最晚到期日）
+- 修复已退出旧设备重新登录可绕过 3 终端上限的问题（历史失效终端重登同样受上限约束）
+
+### 变更
+- 静态资源版本串统一升级为 `?v=20261228h`；新增环境变量 `SL_MAX_USER_SESSIONS`、`SL_SESSION_LIMIT_POLICY`（已同步 `.env.example`）
+- 模拟支付页、个人中心、登录页适配会员订单与终端失效提示
+
+### 测试
+- 单测新增会员权益矩阵、课程 / 资源鉴权、会员订单 / 人工开通 / 退款、三终端会话、前端页面共 26 项，总计 67 项全部通过
+- 扩展 `e2e_smoke.py` 覆盖会员全链路、续费顺延、第 4 终端被踢、人工开通与管理端会员 / 终端接口，87/87 通过
+
+## [Pro 基线] - 2026-12-28
+
+### 新增
+- 由 ShortcutLearning v0.3.0（提交 `380ee89`）复制而来的 Pro 独立项目，与 ShortcutLearning 运行时完全隔离：
+  - 站点端口 `8200 → 8300`；MySQL 宿主端口 `3308 → 3309`，库名 `shortcut_learning → shortcut_learning_pro`；Redis 宿主端口 `6381 → 6382`
+  - 容器名 / 命名卷 / Compose 项目名统一为 `shortcut-learning-pro-*`，不再与 ShortcutLearning 共用
+  - 会话 Cookie 名 `sl_session → slp_session`，并生成独立的 `SL_SECRET_KEY`（Cookie 不按端口隔离，避免 8200 / 8300 会话互串）
+  - 在 ShortcutSSO 中新建独立 OIDC 应用 `ShortcutLearningPro`（回调 `http://127.0.0.1:8300/api/auth/callback`），不改动 `ShortcutLearning` 的 SSO 应用
+  - `provision_sso_app.py`、`e2e_smoke.py`、单测与 README 中的端口 / 库名 / Cookie 名同步切到 Pro 值；新建独立 git 仓库（不配置远程，仅本地私有，不开放到 GitHub 开源）
+
 ## [v0.3.0] - 2026-12-28
 
 ### 新增

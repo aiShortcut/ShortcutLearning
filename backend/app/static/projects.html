@@ -5,19 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>项目 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
 <div class="container" style="padding-top:26px">
   <div class="section-head"><h2>ShortcutSSO 生态项目</h2><span class="muted small" id="total"></span></div>
-  <div class="notice" style="margin-bottom:16px">这些是已接入 ShortcutSSO 统一账号体系、正式上线的项目。点击卡片即可在新标签页打开对应项目。</div>
+  <p class="page-desc">这些是已接入 ShortcutSSO 统一账号体系、正式上线的项目。点击卡片即可在新标签页打开对应项目。</p>
   <div class="search-bar" id="cats"></div>
   <div id="grid" class="grid grid-3"></div>
 </div>
 <div id="site-footer"></div>
 <script>
+SL.setTitle('项目');
 document.addEventListener('DOMContentLoaded', () => {
   let cat = '', all = [];
   const grid = document.getElementById('grid');

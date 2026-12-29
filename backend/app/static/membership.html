@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的会员 · ShortcutLearning Pro</title>
+<link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
+</head>
+<body>
+<div id="site-header"></div>
+<div class="container" style="padding-top:24px" id="page"><div class="skeleton" style="height:220px"></div></div>
+<div id="site-footer"></div>
+<script>
+SL.setTitle('我的会员');
+document.addEventListener('DOMContentLoaded', async () => {
+  const box = document.getElementById('page');
+  let data;
+  try { data = await SL.api('/api/me/membership'); }
+  catch (e) {
+    if (e.status === 401) return;
+    box.innerHTML = `<div class="empty card"><h3>加载失败</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn" href="/me">返回个人中心</a></div>`; return;
+  }
+  const cur = data.current || {};
+  const now = Date.now();
+  const rows = data.memberships || [];
+  const ents = data.entitlements || [];
+
+  function statusOf(m) {
+    if (m.revoked_at) return ['已撤销', 'tag-gray'];
+    const start = m.start_at ? new Date(m.start_at).getTime() : 0;
+    const end = m.expire_at ? new Date(m.expire_at).getTime() : null;
+    if (start > now) return ['未开始', 'tag-yellow'];
+    if (end !== null && end <= now) return ['已过期', 'tag-orange'];
+    return ['生效中', 'tag-green'];
+  }
+
+  const curCard = cur.rank > 0
+    ? `<div class="card pad" style="border-top:4px solid var(--pink)">
+        <div class="row between" style="flex-wrap:wrap;gap:10px">
+          <div><div class="row" style="gap:8px;flex-wrap:wrap"><span style="font-size:22px;font-weight:800">${SL.esc(cur.level_name)}</span>
+            <span class="tag tag-green">生效中</span>${cur.is_lifetime ? '<span class="tag tag-yellow">终身有效</span>' : ''}</div>
+            <div class="muted small" style="margin-top:6px">${cur.is_lifetime ? '永久有效' : `有效期至 ${SL.fmtTime(cur.expire_at)}`} · 开通时间 ${SL.fmtTime(cur.start_at)} · 来源：${SL.esc(SL.sourceLabel(cur.source))}${cur.remark ? ' · ' + SL.esc(cur.remark) : ''}</div></div>
+          <div class="row"><a class="btn btn-pink" href="/vip">续费 / 升级会员</a><a class="btn" href="/me">个人中心</a></div>
+        </div>
+      </div>`
+    : `<div class="card pad">
+        <div class="row between" style="flex-wrap:wrap;gap:12px">
+          <div><div style="font-size:20px;font-weight:800">普通用户</div><div class="muted small" style="margin-top:4px">你当前还没有生效中的会员，开通会员可免费学习会员课程、免效率豆下载资源。</div></div>
+          <a class="btn btn-pink btn-lg" href="/vip">去开通会员 →</a>
+        </div>
+      </div>`;
+
+  box.innerHTML = `
+    <div class="row between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div><a class="muted small" href="/me">← 返回个人中心</a><h2 style="margin:4px 0 0">我的会员</h2></div>
+      <div class="row"><span class="beans-pill" title="效率豆余额"><span class="dot"></span>${data.beans} 豆</span></div>
+    </div>
+    ${curCard}
+    <section class="section">
+      <div class="section-head"><h2>当前生效权益</h2><span class="muted small">共 ${ents.length} 项</span></div>
+      ${ents.length ? `<div class="grid grid-3">${ents.map((e) => `<div class="card pad"><div class="row between"><b>${SL.esc(e.name)}</b><span class="tag tag-green">已生效</span></div><div class="muted small" style="margin-top:6px">${SL.esc(e.description || '')}</div></div>`).join('')}</div>`
+        : `<div class="empty card"><p class="muted">暂无生效权益，开通会员后即可解锁更多权益。</p><a class="btn btn-pink" href="/vip">查看会员方案</a></div>`}
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>会员记录</h2><span class="muted small">共 ${rows.length} 条</span></div>
+      ${rows.length ? `<div class="card" style="overflow-x:auto"><table class="tbl">
+        <thead><tr><th>等级</th><th>周期</th><th>开始时间</th><th>到期时间</th><th>来源</th><th>备注</th><th>状态</th><th>记录时间</th></tr></thead>
+        <tbody>${rows.map((m) => { const [st, cls] = statusOf(m);
+          return `<tr><td><b>${SL.esc(m.level_name || '会员')}</b></td>
+            <td>${SL.esc(m.period_label || (m.is_lifetime ? '终身' : '年'))}</td>
+            <td class="small">${SL.fmtTime(m.start_at)}</td>
+            <td class="small">${m.is_lifetime ? '永久有效' : SL.fmtTime(m.expire_at)}</td>
+            <td>${SL.esc(SL.sourceLabel(m.source))}</td>
+            <td class="small muted">${SL.esc(m.remark || '-')}</td>
+            <td><span class="tag ${cls}">${st}</span></td>
+            <td class="small">${SL.fmtTime(m.created_at)}</td></tr>`; }).join('')}</tbody>
+      </table></div>` : '<div class="empty card"><p class="muted">还没有会员记录</p></div>'}
+    </section>`;
+});
+</script>
+</body>
+</html>

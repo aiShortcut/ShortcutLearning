@@ -1,4 +1,4 @@
-"""ShortcutLearning 配置。全部可用 SL_<字段名大写> 环境变量覆盖，或写在 backend/.env。"""
+"""ShortcutLearningPro 配置。全部可用 SL_<字段名大写> 环境变量覆盖，或写在 backend/.env。"""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -12,25 +12,35 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=str(BACKEND_DIR / ".env"), env_prefix="SL_", extra="ignore")
 
-    app_name: str = "ShortcutLearning"
+    app_name: str = "ShortcutLearningPro"
     env: str = "dev"  # dev / prod
-    base_url: str = "http://127.0.0.1:8200"
+    base_url: str = "http://127.0.0.1:8300"
 
-    # MySQL 8.0（docker compose：127.0.0.1:3308）；单测覆盖成内存 SQLite
-    database_url: str = "mysql+pymysql://sl:sl@127.0.0.1:3308/shortcut_learning?charset=utf8mb4"
-    redis_url: str = "redis://127.0.0.1:6381/0"
+    # 部署实例心跳（默认开启）：启动上报一次，之后每 N 天心跳一次
+    telemetry_endpoint: str = "https://telemetry.kuaijiejian.xyz"
+    telemetry_interval_days: int = 7
 
-    # 会话：签名 Cookie（无状态），Cookie 值 = uid:exp:role.sig
+    # MySQL 8.0（docker compose：127.0.0.1:3309，库 shortcut_learning_pro）；单测覆盖成内存 SQLite
+    database_url: str = "mysql+pymysql://sl:sl@127.0.0.1:3309/shortcut_learning_pro?charset=utf8mb4"
+    redis_url: str = "redis://127.0.0.1:6382/0"
+
+    # 会话：服务端会话表 user_sessions + 签名 Cookie（Cookie 值 = uid:exp:sid.sig）
+    # Cookie 不按端口隔离（127.0.0.1:8200 与 :8300 共用），名字必须与 ShortcutLearning 的 sl_session 区分
     secret_key: str = "dev-secret-change-me"
-    session_cookie_name: str = "sl_session"
+    session_cookie_name: str = "slp_session"
+    device_cookie_name: str = "slp_did"
     session_ttl_days: int = 30
     cookie_secure: bool = False
+    # 同时在线终端数上限与超限策略：kick_oldest=踢最早活跃（默认） / reject_new=拒绝新登录
+    max_user_sessions: int = 3
+    session_limit_policy: str = "kick_oldest"
+    session_touch_interval_seconds: int = 300
 
     # ShortcutSSO（OIDC 客户端，Authorization Code + PKCE）
-    sso_issuer: str = "http://127.0.0.1:8100"
+    sso_issuer: str = "http://127.0.0.1:8000"
     sso_client_id: str = ""
     sso_client_secret: str = ""
-    sso_redirect_uri: str = "http://127.0.0.1:8200/api/auth/callback"
+    sso_redirect_uri: str = "http://127.0.0.1:8300/api/auth/callback"
     sso_scopes: str = "openid profile phone"
 
     # 私有媒体目录（默认 backend/media）

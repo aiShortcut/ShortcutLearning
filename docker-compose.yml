@@ -1,11 +1,15 @@
+# ShortcutLearningPro 独立编排：与 ShortcutLearning（3308 / 6381）完全隔离
+# 项目名固定为 shortcut-learning-pro，容器名 / 命名卷 / 库名均带 pro 标识，互不覆盖
+name: shortcut-learning-pro
+
 services:
   mysql:
     image: mysql:8.0
-    container_name: shortcut-learning-mysql
+    container_name: shortcut-learning-pro-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: root-change-me
-      MYSQL_DATABASE: shortcut_learning
+      MYSQL_DATABASE: shortcut_learning_pro
       MYSQL_USER: sl
       MYSQL_PASSWORD: sl
     command:
@@ -13,11 +17,11 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --skip-log-bin
     ports:
-      # 宿主端口 3308（避开 ShortcutSSO 的 3307）；容器内仍是 3306
-      - "127.0.0.1:3308:3306"
+      # 宿主端口 3309（避开 ShortcutSSO 的 3307、ShortcutLearning 的 3308）；容器内仍是 3306
+      - "127.0.0.1:3309:3306"
     volumes:
       # 命名卷：数据落 Linux 侧，避开 Windows 目录挂载写入不落盘问题
-      - shortcut-learning-mysql-data:/var/lib/mysql
+      - shortcut-learning-pro-mysql-data:/var/lib/mysql
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -usl -psl --silent"]
       interval: 5s
@@ -26,14 +30,15 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: shortcut-learning-redis
+    container_name: shortcut-learning-pro-redis
     restart: unless-stopped
     ports:
-      - "127.0.0.1:6381:6379"
+      # 宿主端口 6382（避开 ShortcutSSO 的 6380、ShortcutLearning 的 6381）
+      - "127.0.0.1:6382:6379"
     volumes:
-      - shortcut-learning-redis-data:/data
+      - shortcut-learning-pro-redis-data:/data
     command: ["redis-server", "--appendonly", "yes"]
 
 volumes:
-  shortcut-learning-mysql-data:
-  shortcut-learning-redis-data:
+  shortcut-learning-pro-mysql-data:
+  shortcut-learning-pro-redis-data:

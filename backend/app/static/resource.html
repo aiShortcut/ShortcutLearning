@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>资源详情 · ShortcutLearning</title>
 <link rel="icon" type="image/png" href="/assets/img/ai-logo.png">
-<link rel="stylesheet" href="/assets/app.css?v=20261228f">
-<script src="/assets/app.js?v=20261228f"></script>
+<link rel="stylesheet" href="/assets/app.css?v=20261229ad">
+<script src="/assets/app.js?v=20261229ad"></script>
 </head>
 <body>
 <div id="site-header"></div>
@@ -14,16 +14,18 @@
 <div id="site-footer"></div>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
+  SL.setTitle('资源详情');
   const id = location.pathname.split('/').pop();
   const box = document.getElementById('page');
   let r;
   try { r = await SL.api(`/api/resources/${id}`); }
   catch (e) { box.innerHTML = `<div class="empty card"><h3>资源不存在</h3><p class="muted">${SL.esc(e.message)}</p><a class="btn btn-primary" href="/resources">返回资源库</a></div>`; return; }
-  document.title = `${r.title} · 资源库 · ShortcutLearning`;
+  SL.setTitle(`${r.title} · 资源库`);
 
   function render() {
     let action = '';
-    if (r.unlocked) action = `<button class="btn btn-pink btn-lg" id="dl-btn">⬇ 下载资源</button><div class="muted small" style="margin-top:8px">已解锁 · 下载链接 60 秒内有效</div>`;
+    if (r.unlocked) action = `<button class="btn btn-pink btn-lg btn-block" id="dl-btn">⬇ 下载资源</button>
+      <div class="muted small" style="margin-top:8px">已解锁 · 下载链接 60 秒内有效${r.member_free_download && r.price_beans > 0 ? ' · 会员免豆权益下载不扣效率豆' : ''}</div>`;
     else if (!SL.user) action = `<a class="btn btn-primary btn-lg" href="/login?next=${encodeURIComponent(location.pathname)}">登录后解锁</a>`;
     else if (r.price_beans > 0) action = `<div class="price-big beans">${r.price_beans} 效率豆</div>
       <button class="btn btn-pink btn-lg" id="unlock-btn">用 ${r.price_beans} 效率豆解锁</button>
@@ -37,17 +39,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="tag tag-orange">${SL.esc((r.file_ext || 'FILE').toUpperCase())}</span>
             <span class="tag tag-gray">${SL.fmtSize(r.file_size)}</span>
             <span class="tag tag-gray">已下载 ${r.download_count || 0} 次</span>
+            ${r.member_free_download && r.price_beans > 0 ? '<span class="tag tag-green">会员免豆下载</span>' : ''}
             ${r.unlocked ? '<span class="tag tag-green">已解锁</span>' : ''}
           </div>
           <h1 style="margin:0 0 14px;font-size:28px">${SL.esc(r.title)}</h1>
           <div class="md">${SL.md(r.description || '暂无描述')}</div>
           <div class="row" style="gap:8px;margin-top:18px;flex-wrap:wrap">
-            ${r.skill ? `<a class="tag tag-yellow" href="/skill/${encodeURIComponent(r.skill.slug)}">🔌 关联技能包：${SL.esc(r.skill.name)}</a>` : ''}
-            ${r.course ? `<a class="tag tag-blue" href="/course/${r.course.id}">🎬 关联课程：${SL.esc(r.course.title)}（已购课程可免费下载）</a>` : ''}
+                        ${r.course ? `<a class="tag tag-blue" href="/course/${r.course.id}">🎬 关联课程：${SL.esc(r.course.title)}（已购课程可免费下载）</a>` : ''}
           </div>
         </div>
         <div class="card pad">${action}
-          <p class="muted small" style="margin-top:14px">效率豆可通过注册赠送、每日签到获得，不支持充值 / 提现 / 转赠。</p>
+          ${r.member_free_download && r.price_beans > 0 && !r.unlocked ? '<div class="notice" style="margin-top:12px">会员免豆权益生效中，领取不扣效率豆</div>' : ''}
+          <p class="muted small" style="margin-top:14px">效率豆可通过注册赠送、每日签到获得，不支持充值 / 提现 / 转赠。<a href="/vip" style="text-decoration:underline">会员免豆下载资源 →</a></p>
           <a class="btn btn-sm" href="/resources" style="margin-top:6px">← 返回资源库</a>
         </div>
       </div>`;

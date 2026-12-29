@@ -45,18 +45,20 @@ def skill_card(skill: Skill, unlocked: bool) -> dict:
     }
 
 
-def course_card(course: Course, skill: Skill | None, purchased: bool = False) -> dict:
+def course_card(course: Course, skill: Skill | None, purchased: bool = False, access_via: str | None = None) -> dict:
     return {
         "id": course.id,
         "title": course.title,
         "cover": course.cover,
         "type": course.type,
         "price_cents": course.price_cents,
+        "member_free": bool(getattr(course, "member_free", False)),
+        "member_free_level": int(getattr(course, "member_free_level", 1) or 1),
+        "access_via": access_via,
         "intro": course.intro[:120],
         "valid_days": course.valid_days,
         "trial_seconds": course.trial_seconds,
         "trial_chapters": course.trial_chapters,
-        "skill": skill_brief(skill),
         "purchased": purchased,
     }
 
@@ -72,6 +74,18 @@ def chapter_brief(ch: Chapter) -> dict:
     }
 
 
+def chapter_material_dict(m) -> dict:
+    return {
+        "id": m.id,
+        "category": m.category,
+        "name": m.name or "",
+        "intro": m.intro or "",
+        "url": m.url or "",
+        "content": m.content or "",
+        "sort": m.sort or 0,
+    }
+
+
 def resource_card(r: Resource, skill: Skill | None, unlocked: bool, has_access: bool) -> dict:
     return {
         "id": r.id,
@@ -81,7 +95,6 @@ def resource_card(r: Resource, skill: Skill | None, unlocked: bool, has_access: 
         "file_size": r.file_size,
         "price_beans": r.price_beans,
         "course_id": r.course_id,
-        "skill": skill_brief(skill),
         "unlocked": unlocked or has_access,
         "download_count": r.download_count,
     }

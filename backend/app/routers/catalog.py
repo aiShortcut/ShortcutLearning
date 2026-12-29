@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from .. import access
+from .. import access, members
 from .. import settings_store as ss
 from ..config import settings
 from ..db import get_db
@@ -44,6 +44,8 @@ def resource_has_access(db: DbSession, user: User | None, r: Resource, unlocked_
         return False
     if r.id in unlocked_ids or r.price_beans <= 0:
         return True
+    if members.resource_free_download(db, user):
+        return True
     if r.course_id:
         course = db.get(Course, r.course_id)
         if course is not None and access.access_state(db, user, course)["purchased"]:
@@ -59,6 +61,8 @@ def site_info(db: DbSession = Depends(get_db)):
         "register_bonus_beans": ss.register_bonus(db),
         "checkin_bonus_beans": ss.checkin_bonus(db),
         "trial_seconds_default": ss.trial_seconds_default(db),
+        "ui_template": ss.ui_template(db),
+        "nav": ss.nav_config(db),
         "pay_mock": settings.pay_mock,
     }
 
@@ -92,11 +96,12 @@ def list_courses(
         stmt = stmt.where(or_(Course.title.like(kw), Course.intro.like(kw)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = list(db.scalars(stmt.order_by(Course.sort.asc(), Course.id.desc()).offset((page - 1) * page_size).limit(page_size)).all())
-    skills = _skill_map(db, {c.skill_id for c in rows})
     items = []
     for c in rows:
-        purchased = access.access_state(db, user, c)["purchased"] if user else False
-        items.append(course_card(c, skills.get(c.skill_id) if c.skill_id else None, purchased))
+        st = access.access_state(db, user, c) if user else None
+        items.append(course_card(c, None,
+                                 bool(st["purchased"]) if st else False,
+                                 access_via=st["via"] if st else None))
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
@@ -104,31 +109,40 @@ def list_courses(
 def course_detail(course_id: int, user: User | None = Depends(get_optional_user), db: DbSession = Depends(get_db)):
     course = db.get(Course, course_id)
     if course is None or course.status != ContentStatus.ON:
-        # 已购用户可看已下架课程
-        state = access.access_state(db, user, course) if (course and user) else {"purchased": False}
-        if not (course and state["purchased"]):
+        # 已购单课用户可看已下架课程（会员免费不放宽下架可见性）
+        state = access.access_state(db, user, course) if (course and user) else {"order_purchased": False}
+        if not (course and state["order_purchased"]):
             raise api_error(404, "course_not_found", "课程不存在或已下架")
     state = access.access_state(db, user, course)
     chapters = access.active_chapters(db, course.id)
-    skill = db.get(Skill, course.skill_id) if course.skill_id else None
-    chapter_rows = [chapter_brief(ch) for ch in chapters]
+    plan = access.plan_for_chapters(db, user, course, chapters)
+    chapter_rows = []
+    for ch, pl in zip(chapters, plan):
+        row = chapter_brief(ch)
+        row["mode"] = pl["mode"]  # full / trial / locked（按当前用户：已购/会员全开，未购按试读/试看规则计算）
+        row["trial_end"] = pl["trial_end"]
+        row["preview"] = (not state["purchased"]) and pl["mode"] != "locked"
+        chapter_rows.append(row)
     related = []
     if user is not None and state["purchased"]:
         res = db.scalars(select(Resource).where(Resource.course_id == course.id, Resource.status == ContentStatus.ON)).all()
         unlocked = unlocked_resource_ids(db, user)
-        skills = _skill_map(db, {r.skill_id for r in res})
-        related = [resource_card(r, skills.get(r.skill_id) if r.skill_id else None, r.id in unlocked, True) for r in res]
+        related = [resource_card(r, None, r.id in unlocked, True) for r in res]
     return {
         "id": course.id,
         "title": course.title,
         "cover": course.cover,
         "type": course.type,
         "price_cents": course.price_cents,
+        "member_free": bool(course.member_free),
+        "member_free_level": int(course.member_free_level or 1),
+        "member_free_level_name": members.level_label(db, int(course.member_free_level or 1)) if course.member_free else None,
+        "access_via": state["via"],
+        "member_rank": state["member_rank"],
         "intro": course.intro,
         "valid_days": course.valid_days,
         "trial_seconds": course.trial_seconds,
         "trial_chapters": course.trial_chapters,
-        "skill": skill_brief(skill),
         "purchased": state["purchased"],
         "expired": state["expired"],
         "expires_at": state["expires_at"],
@@ -154,9 +168,8 @@ def list_resources(
         stmt = stmt.where(or_(Resource.title.like(kw), Resource.description.like(kw)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = list(db.scalars(stmt.order_by(Resource.sort.asc(), Resource.id.desc()).offset((page - 1) * page_size).limit(page_size)).all())
-    skills = _skill_map(db, {r.skill_id for r in rows})
     unlocked = unlocked_resource_ids(db, user)
-    items = [resource_card(r, skills.get(r.skill_id) if r.skill_id else None, r.id in unlocked,
+    items = [resource_card(r, None, r.id in unlocked,
                            resource_has_access(db, user, r, unlocked)) for r in rows]
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
@@ -173,7 +186,6 @@ def resource_detail(resource_id: int, user: User | None = Depends(get_optional_u
     r = _resource_or_404(db, resource_id)
     unlocked = unlocked_resource_ids(db, user)
     has_access = resource_has_access(db, user, r, unlocked)
-    skill = db.get(Skill, r.skill_id) if r.skill_id else None
     course = db.get(Course, r.course_id) if r.course_id else None
     return {
         "id": r.id,
@@ -185,7 +197,7 @@ def resource_detail(resource_id: int, user: User | None = Depends(get_optional_u
         "price_beans": r.price_beans,
         "download_count": r.download_count,
         "unlocked": has_access,
-        "skill": skill_brief(skill),
+        "member_free_download": members.resource_free_download(db, user),
         "course": {"id": course.id, "title": course.title} if course and course.status == ContentStatus.ON else None,
         "beans_balance": user.beans if user else None,
     }
@@ -227,14 +239,6 @@ def skill_detail(slug: str, user: User | None = Depends(get_optional_user), db: 
     skill.view_count = (skill.view_count or 0) + 1
     db.commit()
 
-    courses = list(db.scalars(
-        select(Course).where(Course.skill_id == skill.id, Course.status == ContentStatus.ON).order_by(Course.sort.asc(), Course.id.desc())
-    ).all())
-    resources = list(db.scalars(
-        select(Resource).where(Resource.skill_id == skill.id, Resource.status == ContentStatus.ON).order_by(Resource.sort.asc(), Resource.id.desc())
-    ).all())
-    unlocked_res = unlocked_resource_ids(db, user)
-
     return {
         "id": skill.id,
         "name": skill.name,
@@ -252,9 +256,5 @@ def skill_detail(slug: str, user: User | None = Depends(get_optional_user), db: 
         "need_login": user is None,
         "unlocked": unlocked,
         "description_md": skill.description_md if user is not None else None,
-        "use_cases": [x.strip() for x in (skill.use_cases or "").splitlines() if x.strip()] if user is not None else None,
-        "install_guide": skill.install_guide if unlocked else None,
         "file": skill_file_info(skill) if unlocked else None,
-        "related_courses": [course_card(c, skill, access.access_state(db, user, c)["purchased"] if user else False) for c in courses],
-        "related_resources": [resource_card(r, skill, r.id in unlocked_res, resource_has_access(db, user, r, unlocked_res)) for r in resources],
     }

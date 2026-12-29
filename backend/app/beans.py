@@ -154,14 +154,17 @@ def checkin_status(db: DbSession, user: User) -> dict:
     return {"checked_in_today": signed, "streak": streak, "reward_today": preview}
 
 
-def unlock_resource(db: DbSession, user: User, resource: Resource) -> tuple[ResourceUnlock, bool]:
-    """买断解锁资源。已解锁直接返回；余额不足抛 InsufficientBeans。"""
+def unlock_resource(db: DbSession, user: User, resource: Resource, free: bool = False) -> tuple[ResourceUnlock, bool]:
+    """买断解锁资源。已解锁直接返回；free=True 时不扣豆（免费资源 / 关联课程已购 / 会员免豆下载）。
+
+    余额不足抛 InsufficientBeans。
+    """
     existing = db.scalar(
         select(ResourceUnlock).where(ResourceUnlock.user_id == user.id, ResourceUnlock.resource_id == resource.id)
     )
     if existing is not None:
         return existing, False
-    price = max(0, resource.price_beans)
+    price = 0 if free else max(0, resource.price_beans)
     if price > 0:
         apply_beans(db, user.id, -price, BizType.RESOURCE_UNLOCK, str(resource.id), f"解锁资源：{resource.title}")
     unlock = ResourceUnlock(user_id=user.id, resource_id=resource.id, beans_cost=price)

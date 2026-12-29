@@ -5,13 +5,13 @@ from fastapi import APIRouter, Body, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from .. import access
+from .. import access, members
 from ..config import settings
 from ..db import get_db
 from ..deps import api_error, get_current_user
-from ..models import Chapter, ContentStatus, Course, LearnProgress, Resource, Skill, User
+from ..models import Chapter, ChapterMaterial, ContentStatus, Course, LearnProgress, Resource, Skill, User
 from ..security import make_media_token, utcnow
-from ..serializers import resource_card, skill_brief, unlocked_resource_ids
+from ..serializers import chapter_material_dict, resource_card, skill_brief, unlocked_resource_ids
 from .catalog import resource_has_access
 
 router = APIRouter(prefix="/api/learn")
@@ -38,7 +38,8 @@ def learn_course(course_id: int, user: User = Depends(get_current_user), db: DbS
     if course is None:
         raise api_error(404, "course_not_found", "课程不存在")
     state = access.access_state(db, user, course)
-    if course.status != ContentStatus.ON and not state["purchased"]:
+    # 下架课程仅已购单课用户可见（会员免费不放宽下架可见性）
+    if course.status != ContentStatus.ON and not state["order_purchased"]:
         raise api_error(404, "course_not_found", "课程不存在或已下架")
     chapters, plan = _plan_for(db, user, course)
     progress = {p.chapter_id: p for p in db.scalars(select(LearnProgress).where(LearnProgress.user_id == user.id)).all()}
@@ -50,19 +51,19 @@ def learn_course(course_id: int, user: User = Depends(get_current_user), db: DbS
             "is_trial": bool(ch.is_trial), "mode": pl["mode"], "trial_end": pl["trial_end"],
             "max_second": p.max_second if p else 0, "completed": bool(p.completed) if p else False,
         })
-    skill = db.get(Skill, course.skill_id) if course.skill_id else None
     related = []
     if state["purchased"]:
         rows = db.scalars(select(Resource).where(Resource.course_id == course.id, Resource.status == ContentStatus.ON)).all()
         unlocked = unlocked_resource_ids(db, user)
         for r in rows:
-            s = db.get(Skill, r.skill_id) if r.skill_id else None
-            related.append(resource_card(r, s, r.id in unlocked, True))
+            related.append(resource_card(r, None, r.id in unlocked, True))
     return {
         "course": {
             "id": course.id, "title": course.title, "cover": course.cover, "type": course.type,
             "trial_seconds": course.trial_seconds, "trial_chapters": course.trial_chapters,
-            "skill": skill_brief(skill),
+            "member_free": bool(course.member_free),
+            "member_free_level": int(course.member_free_level or 1),
+            "member_free_level_name": members.level_label(db, int(course.member_free_level or 1)) if course.member_free else None,
         },
         "access": state,
         "chapters": items,
@@ -83,7 +84,7 @@ def chapter_play(chapter_id: int, user: User = Depends(get_current_user), db: Db
         raise api_error(404, "chapter_not_found", "章节不存在")
     pl = plan[idx]
     if pl["mode"] == "locked":
-        raise api_error(403, "locked", "请先购买课程后观看")
+        raise access.locked_error(db, user, course, None, "观看")
     extra = f"{pl['mode']}:{pl['trial_end'] or 0}:{user.id}"
     token = make_media_token("video", str(ch.id), extra, ttl=settings.image_token_ttl_seconds or 300)
     return {
@@ -103,8 +104,22 @@ def chapter_content(chapter_id: int, user: User = Depends(get_current_user), db:
     if idx is None:
         raise api_error(404, "chapter_not_found", "章节不存在")
     if plan[idx]["mode"] == "locked":
-        raise api_error(403, "locked", "请先购买课程后阅读")
+        raise access.locked_error(db, user, course, None, "阅读")
     return {"id": ch.id, "title": ch.title, "content_md": ch.content_md}
+
+
+@router.get("/chapters/{chapter_id}/materials")
+def chapter_materials(chapter_id: int, user: User = Depends(get_current_user), db: DbSession = Depends(get_db)):
+    """章节资料库：仅已购课程或有效会员（会员免费课）可查看；试看/试读不算拥有权限。"""
+    ch, course = _chapter_or_404(db, chapter_id)
+    state = access.access_state(db, user, course)
+    if not state["purchased"]:
+        raise access.locked_error(db, user, course, state, "查看资料")
+    rows = db.scalars(
+        select(ChapterMaterial).where(ChapterMaterial.chapter_id == ch.id)
+        .order_by(ChapterMaterial.sort.asc(), ChapterMaterial.id.asc())
+    ).all()
+    return {"items": [chapter_material_dict(m) for m in rows]}
 
 
 @router.post("/progress")
@@ -119,7 +134,7 @@ def save_progress(payload: dict = Body(...), user: User = Depends(get_current_us
     if idx is None:
         raise api_error(404, "chapter_not_found", "章节不存在")
     if plan[idx]["mode"] == "locked":
-        raise api_error(403, "locked", "请先购买课程")
+        raise access.locked_error(db, user, course, None, "学习")
     row = db.scalar(select(LearnProgress).where(LearnProgress.user_id == user.id, LearnProgress.chapter_id == ch.id))
     if row is None:
         row = LearnProgress(user_id=user.id, chapter_id=ch.id, max_second=0, completed=False)

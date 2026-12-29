@@ -93,15 +93,41 @@ def test_settings_and_overview(client, monkeypatch):
     _admin(client, monkeypatch)
     s = client.get("/api/admin/settings").json()
     assert s["register_bonus_beans"] == 50 and s["trial_seconds_default"] == 180 and s["pay_mock"] is True
+    assert s["ui_template"] == "classic"
     r = client.put("/api/admin/settings", json={"site_name": "快捷键学堂", "site_tagline": "每天一个快捷键",
-                                                "trial_seconds_default": 240, "order_expire_hours": 24})
+                                                "trial_seconds_default": 240, "order_expire_hours": 24,
+                                                "ui_template": "timedao"})
     assert r.status_code == 200 and r.json()["site_name"] == "快捷键学堂" and r.json()["trial_seconds_default"] == 240
-    assert client.get("/api/site").json()["name"] == "快捷键学堂"
+    assert r.json()["ui_template"] == "timedao"
+    site = client.get("/api/site").json()
+    assert site["name"] == "快捷键学堂" and site["ui_template"] == "timedao"
+    me = client.get("/api/auth/me").json()
+    assert me["site"]["ui_template"] == "timedao"
+    assert client.put("/api/admin/settings", json={"ui_template": "unknown-theme"}).status_code == 400
     # 新建课程用新的默认试看秒数
     c = client.post("/api/admin/courses", json={"title": "新课", "type": "article"}).json()
     assert c["trial_seconds"] == 240
     assert client.put("/api/admin/settings", json={"site_name": ""}).status_code == 400
     assert client.put("/api/admin/settings", json={"trial_seconds_default": -1}).status_code == 400
+
+    # 自定义导航：默认全部展示；可隐藏部分项目，并在 /api/site 与 /api/auth/me 下发
+    nav = {x["key"]: x for x in s["nav_items"]}
+    assert len(nav) == 9 and all(x["visible"] for x in nav.values())
+    rn = client.put("/api/admin/settings", json={"nav_items": [
+        {"key": "camps", "visible": False}, {"key": "blog", "visible": False},
+    ]})
+    assert rn.status_code == 200
+    nav2 = {x["key"]: x["visible"] for x in rn.json()["nav_items"]}
+    assert nav2["camps"] is False and nav2["blog"] is False and nav2["home"] is True and nav2["courses"] is True
+    site_nav = {x["key"]: x["visible"] for x in client.get("/api/site").json()["nav"]}
+    assert site_nav["camps"] is False and site_nav["skills"] is True
+    me_nav = {x["key"]: x["visible"] for x in client.get("/api/auth/me").json()["site"]["nav"]}
+    assert me_nav["blog"] is False
+    # 只改基础设置不会覆盖导航配置
+    client.put("/api/admin/settings", json={"site_tagline": "新标语"})
+    assert {x["key"]: x["visible"] for x in client.get("/api/site").json()["nav"]}["camps"] is False
+    assert client.put("/api/admin/settings", json={"nav_items": [{"key": "unknown", "visible": True}]}).status_code == 400
+    assert client.put("/api/admin/settings", json={"nav_items": "bad"}).status_code == 400
 
     create_video_course(client, title="视频课", price_cents=100)
     art = create_article_course(client, title="图文课", price_cents=0)
@@ -139,3 +165,75 @@ def test_users_admin_and_disable(client, monkeypatch):
     sso_login(client, monkeypatch, sub="user-1", phone="13900000002", name="学员")
     assert client.get("/api/auth/me").json()["user"] is None  # 被禁用：会话无效
     assert client.get("/api/learn/courses/1").status_code == 401
+
+
+def test_sso_admin_role_sync(client, monkeypatch):
+    """长效机制：SSO 系统管理员（sso_role=admin）即使不是首登用户，也自动成为本站管理员。"""
+    _admin(client, monkeypatch)  # 首登用户 admin-1（不带 sso_role）→ 首登即管理员
+    assert client.get("/api/auth/me").json()["user"]["role"] == "admin"
+    client.post("/api/auth/logout")
+
+    # 普通用户（sso_role=user）→ 只是普通用户
+    sso_login(client, monkeypatch, sub="user-1", phone="13900000002", name="学员", sso_role="user")
+    assert client.get("/api/auth/me").json()["user"]["role"] == "user"
+    assert client.get("/api/admin/overview").status_code == 403
+    client.post("/api/auth/logout")
+
+    # SSO 系统管理员（非首登用户）登录 → 自动升为本站管理员，可进后台
+    sso_login(client, monkeypatch, sub="sso-admin-1", phone="13900000005", name="SSO系统管理员", sso_role="admin")
+    assert client.get("/api/auth/me").json()["user"]["role"] == "admin"
+    assert client.get("/api/admin/overview").status_code == 200
+    client.post("/api/auth/logout")
+
+    # 开发者（sso_role=developer）不授予管理员
+    sso_login(client, monkeypatch, sub="dev-1", phone="13900000004", name="开发者", sso_role="developer")
+    assert client.get("/api/auth/me").json()["user"]["role"] == "user"
+    assert client.get("/api/admin/overview").status_code == 403
+    client.post("/api/auth/logout")
+
+    # 审计里有 user.role_sync
+    sso_login(client, monkeypatch, sub="sso-admin-1", phone="13900000005", name="SSO系统管理员", sso_role="admin")
+    acts = [a["action"] for a in client.get("/api/admin/audit").json()["items"]]
+    assert "user.role_sync" in acts
+
+
+def test_sso_role_downgrade_and_last_admin_guard(client, monkeypatch):
+    """以 SSO 为准同步：不再是 SSO 管理员 → 降回普通用户；但会保留最后一名本站管理员。"""
+    sso_login(client, monkeypatch, sub="admin-1", phone="13900000001", name="SSO管理员", sso_role="admin")
+    client.post("/api/auth/logout")
+    # 只有这一名管理员时，不要降级（防止站点无管理员）
+    sso_login(client, monkeypatch, sub="admin-1", phone="13900000001", name="SSO管理员", sso_role="developer")
+    assert client.get("/api/auth/me").json()["user"]["role"] == "admin"
+    client.post("/api/auth/logout")
+    # 加入第二名 SSO 管理员后，被撤掉管理员的人再登录 → 降回普通用户
+    sso_login(client, monkeypatch, sub="admin-2", phone="13900000003", name="SSO管理员2", sso_role="admin")
+    client.post("/api/auth/logout")
+    sso_login(client, monkeypatch, sub="admin-1", phone="13900000001", name="SSO管理员", sso_role="user")
+    assert client.get("/api/auth/me").json()["user"]["role"] == "user"
+    assert client.get("/api/admin/overview").status_code == 403
+
+
+def test_admin_change_user_role(client, monkeypatch):
+    """后台可手动设/取消管理员，带自降与非法角色校验。"""
+    _admin(client, monkeypatch)
+    admin_id = client.get("/api/auth/me").json()["user"]["id"]
+    client.post("/api/auth/logout")
+    _user(client, monkeypatch)
+    uid = client.get("/api/auth/me").json()["user"]["id"]
+    client.post("/api/auth/logout")
+    _admin(client, monkeypatch)
+
+    # 设为管理员
+    r = client.patch(f"/api/admin/users/{uid}/role", json={"role": "admin"})
+    assert r.status_code == 200 and r.json()["role"] == "admin"
+    assert next(u for u in client.get("/api/admin/users").json()["items"] if u["id"] == uid)["role"] == "admin"
+    # 非法角色
+    assert client.patch(f"/api/admin/users/{uid}/role", json={"role": "root"}).status_code == 400
+    # 不能取消自己的管理员
+    r = client.patch(f"/api/admin/users/{admin_id}/role", json={"role": "user"})
+    assert r.status_code == 400 and r.json()["code"] == "cannot_demote_self"
+    # 取消他人管理员
+    r = client.patch(f"/api/admin/users/{uid}/role", json={"role": "user"})
+    assert r.status_code == 200 and r.json()["role"] == "user"
+    acts = [a["action"] for a in client.get("/api/admin/audit").json()["items"]]
+    assert "user.role" in acts

@@ -9,6 +9,8 @@ from .. import access, beans
 from ..db import get_db
 from ..deps import get_current_user
 from ..models import (
+    CampEnrollment,
+    CampEnrollStatus,
     Chapter,
     ContentStatus,
     Course,
@@ -68,10 +70,9 @@ def _my_courses(db: DbSession, user: User) -> list[dict]:
             percent = min(100, int(watched * 100 / total_sec))
         elif ids:
             percent = int(done * 100 / len(ids))
-        skill = db.get(Skill, course.skill_id) if course.skill_id else None
         result.append({
             "id": course.id, "title": course.title, "cover": course.cover, "type": course.type,
-            "skill": skill_brief(skill), "chapters": len(ids), "completed_chapters": done,
+            "chapters": len(ids), "completed_chapters": done,
             "percent": percent, "expired": state["expired"], "expires_at": state["expires_at"],
             "paid_at": o.paid_at.isoformat() + "Z" if o.paid_at else None,
         })
@@ -88,11 +89,10 @@ def _my_resources(db: DbSession, user: User) -> list[dict]:
         r = db.get(Resource, u.resource_id)
         if r is None:
             continue
-        skill = db.get(Skill, r.skill_id) if r.skill_id else None
         items.append({
             "id": r.id, "title": r.title, "cover": r.cover, "file_ext": r.file_ext, "file_size": r.file_size,
             "price_beans": r.price_beans, "beans_cost": u.beans_cost, "unlocked_at": u.created_at.isoformat() + "Z",
-            "skill": skill_brief(skill), "status": r.status, "unlocked": r.id in unlocked,
+            "status": r.status, "unlocked": r.id in unlocked,
         })
     return items
 
@@ -117,6 +117,11 @@ def overview(user: User = Depends(get_current_user), db: DbSession = Depends(get
     my_resources = _my_resources(db, user)
     my_skills = _my_skills(db, user)
     checkin = beans.checkin_status(db, user)
+    camp_count = len(db.scalars(
+        select(CampEnrollment.id).where(
+            CampEnrollment.user_id == user.id, CampEnrollment.status != CampEnrollStatus.CANCELLED
+        )
+    ).all())
     return {
         "user": user_dict(user),
         "checkin": checkin,
@@ -124,6 +129,7 @@ def overview(user: User = Depends(get_current_user), db: DbSession = Depends(get
             "courses": len(my_courses),
             "resources": len(my_resources),
             "skills": len(my_skills),
+            "camps": camp_count,
         },
         "courses": my_courses,
         "resources": my_resources,
