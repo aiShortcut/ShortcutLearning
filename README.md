@@ -8,7 +8,7 @@ ShortcutLearning 的定位是「成为 AI 生产力落地的实践社区，一�
 
 本站**不保存用户密码**：统一接入 [ShortcutSSO](https://kuaijiejian.xyz)（OIDC Authorization Code + PKCE）完成登录 / 注册，首次登录自动注册为学员并赠送效率豆。
 
-域名在备案中，交流请加微信号：axin6ai
+域名在备案中，交流请加微信号：axin6ai，clone的请给点个星星。
 
 ---
 
